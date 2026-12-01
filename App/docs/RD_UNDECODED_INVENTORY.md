@@ -18,6 +18,10 @@ written:
 | GFX-01 | Classified: particle emitter +0x0C has no reader in RFEE01 (no-reader) |
 | GFX-02 | Classified: `.gs` texture +2/+3 named, texture +6 and flag bits 0x2/0x4/0x8 have no reader |
 | GFX-03 | Classified: bone flag 0x2 selects the quaternion and the skin matrix; nothing tests 0x4 |
+| DATA-01, DATA-03 | Closed: PersonData tail +18 and ItemData block 2 are copied by the loaders and never read (2026-12-01) |
+| TEXT-02 | `01 '='` closed as inert (2026-12-01); talk-window art composition still open |
+| GFX-05 | Closed: portrait +0x20..+0x2E and the Sound Room word named from their readers (2026-12-01) |
+| SAVE-04 | Closed: FGPT forge experience, RELD Path of Radiance support carry-over, `T  T` rolling-rock path pool (2026-12-01) |
 
 Byte coverage of the three discs (HOME Menu and `client.bin` out of scope; the two `.brsar` sound archives are now measured too, with no open byte): RFEE01 12.4 KB, RFEP01
 15.2 KB, RFEJ01 11.8 KB left (0.0006 % each), listed at the end of this file. Path of Radiance, same
@@ -422,3 +426,58 @@ their waves point at, in whole 8-byte frames. Reserved words and alignment are c
 Result on all six archives (RFEE01, RFEP01: both; RFEJ01: `sound.brsar` and `HomeButtonSe.brsar`): **0 bytes undecoded
 or unclassified, no handler failure**. The LFO, envelope-graph and randomizer tables are null on every vanilla note;
 a file that has one gets it counted open. `tests/test_fe10_audio.py` checks the archives of the disc it runs on.
+
+## 2026-12-01: Phase 7 research backlog, static pass
+
+Traced in RFEE01 `main.dol` from a full decompilation of the Ghidra project (11,018 functions) plus raw scans of
+the DOL. Nothing here was checked in Dolphin. The app and the Ghidra project carry the names (see the end).
+
+- **DATA-01 (no reader).** `build_person_data_table` (`0x80109DF8`) copies tail +18 to `PersonDataRuntime +0x20`
+  and nothing reads it: no load of +0x20 follows a unit's character pointer (`Unit +0xEC`, 0 hits; the same scan
+  finds the known +0x21/+0x22/+0x23 readers), the support partner pointer (`+0x2FC`), the number lookup
+  (`0x8010B1B4`) or the table base (`0x804CB794`); the unit constructors do not copy it. Classify reserved.
+- **DATA-03 (no reader).** `build_item_data_table` (`0x8010A958`) copies optional block 2 to `ItemDataRuntime
+  +0x2D..+0x34` (zeroed when flag bit 1 is clear). Of the 1,237 byte/half loads at +0x2D..+0x34 in the DOL, the
+  ones in item code are item-slot fields (`slot +0x2D` flag bit 6, slot stride 0x28) or other structures; none
+  reads ItemData. Block 1 (+0x22..+0x2B) has its readers (`calculate_unit_strength_external_bonus` reads +0x23).
+  Classify block 2 as unused exporter residue; keep preserving it.
+- **TEXT-02: `01 '='` is inert.** `mess_exec_command` (`0x80149434`) consumes both bytes and returns 4 (unknown
+  letter); `mess_run_until_wait` (`0x8014B650`) then draws the next byte as a glyph, so `=` changes no state and
+  draws nothing. No message, caption or layout code compares a text byte with `=`. Talk-window art composition
+  stays open (visual; needs Dolphin).
+- **GFX-05: portrait record +0x20..+0x2E (`facedata.bin`).** +0x20 u16 flags: 0x1 eyes animate (two eye
+  drawers, `0x800C5A34`), 0x2 mouth animates (`0x800C57B0`), 0x4 also register `FID_L_` (`0x800C3D30`); checked
+  on all 316 records against the eye/mouth positions. +0x22 s16: menu-face image index in the face's own `.cms`
+  (14; 2/8 on short sheets; -1 on 59 faces), `0x800C48A8`. +0x24 u8: 0 lets a caller's alternate-mouth request
+  (face flag 0x400 -> 0x800) draw mouth frame 7 instead of 4 (`0x800C5EA4`, `0x800C4DDC`). +0x25 u8: draw depth,
+  value/255 plus the slot offset (`0x800C5D90`). +0x26 s16: portrait Y offset in the unit item windows
+  (`0x801E9CA8`, `0x80222E34`). +0x28/+0x2A s16: portrait X/Y offset on the ending card (`EpilogueProc`,
+  `0x80270348`; X negated when mirrored). +0x2C s16: index in the Library face sheet (glossary chart
+  `draw_dictionary_chart_person`, `0x802687FC`, `0x8026972C`; -1 = not in the Library). +0x2E: 0 everywhere,
+  no reader.
+- **GFX-05: Sound Room row word.** `+0x08` s16 is the picture scale in percent (/100 into both rect scales,
+  `0x8026F630`, `0x8026D470`); `+0x0A` has no reader (0 everywhere). The app's `SoundRoomEntry.scale` is right.
+- **SAVE-04: FGPT** = six s16 forge-experience counters, one per weapon type 0-5 (`0x803E9288`). Only
+  `script_BMAddForgeLevel_handler` (`0x8008F968`, +50, clamp 0..4950) writes them; the save stream and three
+  clears are the only other references. No reader of the value was found.
+- **SAVE-04: RELD** = Path of Radiance carry-over support pairs. Added only by the clear-save inherit routine
+  (`0x8026D0F8`, from `0x80248154`) with the PoR support rank (1 C, 2 B, 3 A; it also sets `FLG_8_<a>_<b>_C/B/A`);
+  max 96. `calculate_support_growth_tier` (`0x801197F4`) subtracts the value from the RelianceData growth byte
+  (clamp 0..4), and RelianceParam +0x0B..+0x0F give tier 0..4 +2, +1, 0, -1, -2 points: an A pair from PoR gains
+  support points faster.
+- **SAVE-04: `T  T` block and last word.** The 0x200 bytes are a string pool and the final u32 is its fill
+  level. `script_SetRock_handler` (`0x80097F98`, via `0x800664A4`) adds a type 0x0A record (x, y, 0x0A, direction)
+  whose four value bytes are the little-endian pool offset of its motion-path name; `0x80065E10` returns the
+  name. `clear_special_terrain_list` resets the fill level.
+- **GAME-01..08 and GFX-01..04** were not advanced in this pass. GFX-01..03 were already classified (see the
+  status table); GFX-04 and the GAME rows are runtime-behaviour tracks that need controlled Dolphin runs.
+
+In the app: `fe10_faces.FaceRecord` names the portrait fields (same names as Path of Radiance's
+`fe9_portraits` for +0x20..+0x27, plus `ending_offset` and `library_face`; `with_fields`), and the RD
+portrait form edits them with Path of Radiance's controls. `SoundRoomEntry.set_scale` and the Sound Room
+editor's Scale % field. `save_file_fe10`: `forge_experience`/`set_forge_experience` (FGPT),
+`RuntimeRelation.por_rank` (RELD), `TacticalTableState.rock_path` and `ROLLING_ROCK` (`T  T`); the RD Saves
+page shows forge experience on Overview, the carried-over pairs in the summary and a rock's path on Map
+objects. On the 60 active records of the save corpus RELD values are only 1-3 and the one filled pool
+(chapter sweep save 31) holds `2222222`-style paths, its rock record pointing at `22222222`. FE10Data's
+tail +18 and item block 2 are labelled "copied, never read".

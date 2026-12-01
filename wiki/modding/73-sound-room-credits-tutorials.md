@@ -118,7 +118,7 @@ To add one: **Duplicate** a similar entry, give it a free **Id**, its own title 
 
 | Control | What it does |
 | --- | --- |
-| **Pictures, in slideshow order** | **Resource**, **X**, **Y** per picture |
+| **Pictures, in slideshow order** | **Resource**, **X**, **Y** per picture, and on Radiant Dawn **Scale %** (100 is the picture's own size) |
 | **Resource** | An `s/rect.bin` resource (`RID_`); *no such s/rect.bin resource* when it does not exist |
 | **X** / **Y**, **Top-left**, **Centre**, drag in the preview | The offset on the 608 × 448 screen |
 | **▲** **▼** **Add** **Duplicate** **Remove** | Edit the list |

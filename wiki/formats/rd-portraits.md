@@ -29,9 +29,18 @@ Every portrait has one record in `Face/facedata.bin` and one image file. Unlike 
     <tr><td>0x0C</td><td>Image file name (<code>IKE.cms</code>)</td></tr>
     <tr><td>0x10&amp;ndash;0x1B</td><td>Top-left corner of eye A, eye B and the mouth on the large picture (&amp;minus;1 for faces without moving parts)</td></tr>
     <tr><td>0x1C</td><td>Where the small picture is cut from the large one</td></tr>
-    <tr><td>0x20&amp;ndash;0x2F</td><td>Eight more values, not identified <span class="badge open">open</span></td></tr>
+    <tr><td>0x20</td><td>Flags: 0x1 the eyes move, 0x2 the mouth moves, 0x4 the large portrait ID exists too</td></tr>
+    <tr><td>0x22</td><td>Which image of the file is the menu face (14; 65535 for none)</td></tr>
+    <tr><td>0x24</td><td>Mouth set: 0 lets a scene ask for the alternate closed mouth (frame 7 instead of 4)</td></tr>
+    <tr><td>0x25</td><td>Depth: higher is drawn behind the other portraits</td></tr>
+    <tr><td>0x26</td><td>Pixels the face is lowered in the unit item windows</td></tr>
+    <tr><td>0x28</td><td>X and Y offset of the portrait on the ending card (the X offset flips with the portrait)</td></tr>
+    <tr><td>0x2C</td><td>The face's picture in the Library's face sheet (glossary, Character Tree); &minus;1 when the character isn't in the Library</td></tr>
+    <tr><td>0x2E</td><td>Unused (0 in every record, never read)</td></tr>
   </tbody></table>
 </div>
+
+  Offsets 0x20 to 0x27 are laid out as in Path of Radiance's record, and the Portraits page edits them with the same controls, plus the ending-card offset and the Library face. <span class="confidence confidence--confirmed">engine</span>
 
 ## The images
 

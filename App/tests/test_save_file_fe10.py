@@ -224,6 +224,37 @@ class Fe10SaveTests(unittest.TestCase):
         self.assertEqual(len(state.blob), sf.TACTICAL_BLOB_SIZE)
         self.assertEqual(state.final_value, 0x90ABCDEF)
 
+    def test_forge_experience_and_rock_path(self):
+        records = bytearray(sf.TACTICAL_RECORD_COUNT * sf.TACTICAL_RECORD_SIZE)
+        records[0:8] = struct.pack(">bbBB", 24, 10, sf.ROLLING_ROCK, 4) + (8).to_bytes(4, "little")
+        records[8:16] = struct.pack(">bbBB", 3, 3, 0x23, 0) + bytes(4)
+        pool = b"2222222\0" + b"22222222\0"
+        payload = (bytes(records) + struct.pack(">I", 2) + pool + bytes(sf.TACTICAL_BLOB_SIZE - len(pool))
+                   + struct.pack(">I", len(pool)))
+        fgpt = struct.pack(">6h", 0, 0, 0, 0, 0, 50)
+        stream = (b"ITBL" + b"BMST" + bytes(20) + b"MDST" + b"UNIP" + bytes(508)
+                  + b"SOKO" + bytes(sf.CONVOY_SLOTS * 4) + b"FGPT" + fgpt
+                  + b"T  T" + payload + b"RELD" + bytes(4) + b"KZND" + bytes(4)
+                  + b"DEBU" + bytes(8))
+        block = sf.SaveRecord(record(sf.DATA_MAGIC, sf.DATA_VERSION, sf.BLOCK_SIZE, 1, stream),
+                              sf.SYSTEM_SIZE, index=0)
+        self.assertEqual(block.forge_experience(), (0, 0, 0, 0, 0, 50))
+        block.set_forge_experience(2, 4950)
+        self.assertEqual(block.forge_experience()[2], 4950)
+        with self.assertRaises(ValueError):
+            block.set_forge_experience(0, 4951)
+        with self.assertRaises(IndexError):
+            block.set_forge_experience(6, 0)
+        state = block.tactical_table_state()
+        tiles, count = block.tile_records()
+        self.assertEqual(count, 2)
+        self.assertEqual(state.name_pool_used, len(pool))
+        self.assertEqual(state.rock_path(tiles[0]), "22222222")
+        self.assertIsNone(state.rock_path(tiles[1]))
+
+    def test_reld_rank_names(self):
+        self.assertEqual([sf.RuntimeRelation(1, 2, v).por_rank for v in (1, 2, 3)], ["C", "B", "A"])
+
     def test_reld_runtime_relations_parse_and_edit(self):
         reld = struct.pack(">IHHBHHB", 2, 3, 9, 7, 4, 10, 8)
         stream = (b"ITBL" + b"BMST" + bytes(20) + b"MDST" + b"UNIP" + bytes(508)

@@ -28,8 +28,12 @@ The Sound Room, the jukebox in the extras menu, plays the game's music over a fu
     <tr><td><code>+0x00</code></td><td>4</td><td>Pointer to the picture's <code>RID_</code> name: a resource of <a class="wl" href="../rect-format/"><code>s/rect.bin</code></a></td></tr>
     <tr><td><code>+0x04</code></td><td>2</td><td>X position, signed</td></tr>
     <tr><td><code>+0x06</code></td><td>2</td><td>Y position, signed</td></tr>
+    <tr><td><code>+0x08</code></td><td>2</td><td>Radiant Dawn only: the picture's scale in percent (100 its own size), applied to both directions</td></tr>
+    <tr><td><code>+0x0A</code></td><td>2</td><td>Radiant Dawn only: unused (0 in every record, never read)</td></tr>
   </tbody></table>
 </div>
+
+  Radiant Dawn's records are 12 bytes; its menu divides <code>+0x08</code> by 100 for the rect's two scale values, when it opens and at every picture change. Radiant Dawn's file also holds the track list after the pictures. <span class="confidence confidence--confirmed">engine</span>
 
 ## How the Sound Room uses it
 

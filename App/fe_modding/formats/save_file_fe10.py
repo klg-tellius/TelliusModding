@@ -188,6 +188,11 @@ def system_word_bit(offset: int, bit: int) -> tuple[int, int]:
 # Tile record types: Path of Radiance's names (formats/save_file.TERRAIN_TYPES). Radiant Dawn files use the
 # same numbers for the ones seen (6 live on 4-7e, 0x23 in records left from earlier maps); the rest are not
 # checked on Radiant Dawn.
+ROLLING_ROCK = 10
+#: FGPT: six s16 forge-experience counters, one per weapon type 0-5 (RAM 0x803E9288). Only the script
+#: native ``BMAddForgeLevel`` (0x8008F968) changes them, +50 capped at 4950; nothing else reads them.
+FORGE_TYPES = 6
+FORGE_EXPERIENCE_MAX = 4950
 TILE_TYPES = {4: "breakable", 6: "range overlay", 7: "ballista", 9: "pit", 10: "rolling rock",
               0x21: "door opened", 0x22: "roof opened", 0x23: "chest opened", 0x24: "village visited",
               0x25: "building destroyed"}
@@ -497,13 +502,34 @@ class RuntimeBond:
 
 @dataclass(frozen=True)
 class TacticalTableState:
-    """Structurally decoded ``T  T`` payload: the map's tile records (:meth:`SaveRecord.tile_records`),
-    the live-record count, then a 0x200-byte block and a word whose meaning is open."""
+    """Decoded ``T  T`` payload: the map's tile records (:meth:`SaveRecord.tile_records`), the live-record
+    count, then the 0x200-byte path pool and its fill level. ``SetRock`` (0x80097F98 through 0x800664A4)
+    appends a rolling rock's path, a string of direction digits (``22222222`` in the chapter
+    sweep's save 31), to the pool and stores its offset, little-endian, in the record's four values;
+    0x80065E10 reads it back (:meth:`rock_path`)."""
 
     records: tuple[bytes, ...]
     value_after_records: int
     blob: bytes
     final_value: int
+
+    @property
+    def name_pool(self) -> bytes:
+        return self.blob
+
+    @property
+    def name_pool_used(self) -> int:
+        return self.final_value
+
+    def rock_path(self, record: "TileRecord") -> str | None:
+        """The path string of a rolling-rock record (type 10), or None for other records."""
+        if record.type != ROLLING_ROCK:
+            return None
+        offset = int.from_bytes(record.values, "little")
+        if not 0 <= offset < min(len(self.blob), max(self.final_value, 0)):
+            return None
+        end = self.blob.find(b"\0", offset)
+        return self.blob[offset:end if end >= 0 else len(self.blob)].decode("shift_jis", "replace")
 
 
 @dataclass(frozen=True)
@@ -519,11 +545,19 @@ class TileRecord:
 
 @dataclass(frozen=True)
 class RuntimeRelation:
-    """One RELD relation record using two ITBL PID indices and an unsigned byte."""
+    """One RELD record: a support pair carried over from a Path of Radiance clear save.
+
+    Only the inherit routine (0x8026D0F8) adds them, one per PoR support pair (at most 96), with ``value``
+    the PoR rank reached (1 C, 2 B, 3 A). ``calculate_support_growth_tier`` (0x801197F4) subtracts it from
+    the pair's RelianceData growth byte (clamped 0..4), so the pair gains support points faster."""
 
     first_pid: int
     second_pid: int
     value: int
+
+    @property
+    def por_rank(self) -> str:
+        return {1: "C", 2: "B", 3: "A"}.get(self.value, str(self.value))
 
 
 def _find_sections(raw: bytes | bytearray) -> list[SaveSection]:
@@ -959,7 +993,7 @@ class SaveRecord:
             struct.pack(">HHBb", bond.first_pid, bond.second_pid, bond.kind, bond.critical_bonus))
 
     def tactical_table_state(self) -> TacticalTableState:
-        """Decode the fixed 0x608-byte ``T  T`` section without assigning semantics."""
+        """Decode the fixed 0x608-byte ``T  T`` section (:class:`TacticalTableState`)."""
         data = self.section_bytes("T  T")
         if len(data) != TACTICAL_STATE_SIZE:
             raise ValueError(f"T  T must be {TACTICAL_STATE_SIZE} bytes, found {len(data)}")
@@ -996,8 +1030,22 @@ class SaveRecord:
             raise ValueError(f"the tile count must be 0..{TACTICAL_RECORD_COUNT}")
         self.replace_section_bytes("T  T", TACTICAL_RECORD_COUNT * TACTICAL_RECORD_SIZE, struct.pack(">I", count))
 
+    def forge_experience(self) -> tuple[int, ...]:
+        """FGPT: the forge experience of weapon types 0-5 (:data:`FORGE_TYPES`)."""
+        data = self.section_bytes("FGPT")
+        if len(data) != FORGE_TYPES * 2:
+            raise ValueError(f"FGPT must be {FORGE_TYPES * 2} bytes, found {len(data)}")
+        return struct.unpack(f">{FORGE_TYPES}h", data)
+
+    def set_forge_experience(self, weapon_type: int, value: int) -> None:
+        if not 0 <= weapon_type < FORGE_TYPES:
+            raise IndexError(f"weapon type must be 0..{FORGE_TYPES - 1}")
+        if not 0 <= value <= FORGE_EXPERIENCE_MAX:
+            raise ValueError(f"forge experience must be 0..{FORGE_EXPERIENCE_MAX}")
+        self.replace_section_bytes("FGPT", weapon_type * 2, struct.pack(">h", value))
+
     def runtime_relations(self) -> tuple[RuntimeRelation, ...]:
-        """Decode RELD's counted five-byte relation records."""
+        """Decode RELD: support pairs carried over from Path of Radiance (:class:`RuntimeRelation`)."""
         data = self.section_bytes("RELD")
         if len(data) < 4:
             raise ValueError("RELD section is too short for its record count")
