@@ -210,3 +210,76 @@ CHECKS.append(Check("RT1r", "rd", "A moved house keeps its closed terrain (roof 
                     ["RD door/roof terrain sync (map_file.sync_rd_roof_terrain)"],
                     play=play_house_terrain, judge=judge_house_terrain,
                     setup=lambda ctx: house_fixture(ctx.mod)(ctx), start=Jump("0101")))
+
+
+# -- MS3: every mapshader field reaches the map object in RAM (2026-12-01) --------------------------------------
+# The MS_* screenshots can't show most shader fields on 1-1: its water is the river on rows 22-25, beyond the
+# camera's reach (InstantFocus stops short of it), and every retail map has the tint pass (byte 8) at 0. What an
+# editor must get right is that each field lands where the game's renderer reads it. load_map_shader (0x801369BC)
+# copies the record into the map object: bytes 1-4 -> +0x54..+0x57, byte 5 / 100 -> +0x58 (f32), s16 at 6 / 100
+# -> +0x5C (f32), bytes 14-17 -> +0x60..+0x63 (version >= 1), bytes 8-13 -> +0x64..+0x69. The edited run gives
+# all 17 fields distinctive values and the retail run keeps 1-1's; each run searches MEM1 for its own layout.
+
+SHADER_TEST = dict(value_54=201, value_55=7, water=1, value_57=77, hundredths_58=150, hundredths_5c=-123,
+                   tint=0, value_65=9, tint_red=11, tint_green=22, tint_blue=33, tint_alpha=44,
+                   value_60=5, value_61=66, value_62=99, value_63=88)
+
+
+def _shader_layout(v) -> list[tuple[int, bytes]]:
+    """(offset from +0x54, bytes) the loader writes for field values ``v``."""
+    import struct
+    return [(0x00, bytes([v["value_54"], v["value_55"], v["water"], v["value_57"]])),
+            (0x04, struct.pack(">f", v["hundredths_58"] / 100.0)),
+            (0x08, struct.pack(">f", v["hundredths_5c"] / 100.0)),
+            (0x0C, bytes([v["value_60"], v["value_61"], v["value_62"], v["value_63"]])),
+            (0x10, bytes([v["tint"], v["value_65"], v["tint_red"], v["tint_green"], v["tint_blue"], v["tint_alpha"]]))]
+
+
+def shader_ram_fixture(ctx):
+    from fe_modding.formats import map_file
+
+    def edit(data, parsed):
+        for field, value in SHADER_TEST.items():
+            data = map_file.patch_shader_field(data, map_file.read_map_bytes(data).shader, field, value)
+        return data
+    _edit_map_bin(ctx, edit)
+
+
+def _retail_shader() -> dict:
+    """1-1's mapshader values on the clean US disc."""
+    from fe_modding import map_props
+    from fe_modding.formats import map_file
+    from .core import BASES
+    _entries, files = map_props.read_map_container(BASES["RFEE01"] / "files" / "zmap" / FOLDER / "map.cmp")
+    return dict(map_file.read_map_bytes(files["map.bin"]).shader.values)
+
+
+def _find_layout(mem: bytes, values: dict) -> list[str]:
+    layout = _shader_layout(values)
+    head = layout[0][1] + layout[1][1]
+    hits, at = [], mem.find(head)
+    while at >= 0 and len(hits) < 8:
+        if all(mem[at + off:at + off + len(b)] == b for off, b in layout):
+            hits.append(f"{0x80000000 + at - 0x54:08X}")
+        at = mem.find(head, at + 1)
+    return hits
+
+
+def play_shader_ram(driver, facts):
+    driver.to_player_phase(8)
+    mem = driver.ram.read(0x80000000, 0x01800000)
+    return {"edited": _find_layout(mem, SHADER_TEST), "retail": _find_layout(mem, _retail_shader()),
+            "shot": str(driver.snap("map"))}
+
+
+def judge_shader_ram(mod, retail, facts):
+    ok = bool(mod["edited"]) and not mod["retail"] and bool(retail["retail"]) and not retail["edited"]
+    return ok, (f"map object holding the edited layout: {mod['edited'] or 'none'} in the edited run, "
+                f"{retail['edited'] or 'none'} in the retail run; 1-1's retail layout: {retail['retail'] or 'none'} in the "
+                f"retail run, {mod['retail'] or 'none'} in the edited run. Edited values {SHADER_TEST}")
+
+
+CHECKS.append(Check("MS3", "rd", "Every mapshader field reaches the map object (+0x54..+0x69) in RAM",
+                    ["MAP-01 mapshader (load path)"], play=play_shader_ram, judge=judge_shader_ram,
+                    fixture=shader_ram_fixture,
+                    start=Jump("0101")))

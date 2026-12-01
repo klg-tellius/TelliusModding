@@ -111,9 +111,13 @@ class Driver(Sweep):
         path = folder / f"{name}.png"
         try:
             di.grab(self.pid, str(path))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            self.log(f"no screenshot {name}: {type(error).__name__}: {error}")
             return None
-        return path if path.is_file() else None
+        if not path.is_file():
+            self.log(f"no screenshot {name}: Dolphin's window was not found")
+            return None
+        return path
 
     # -- audio (Dolphin's DSP dump: <user>/Dump/Audio/*dspdump.wav, header never finalised) ----------------
     def audio_dump(self) -> Optional[Path]:

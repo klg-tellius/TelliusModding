@@ -155,6 +155,15 @@ def grab(pid, path):
         print("no window")
         return
     _a, hwnd, w, h = win
+    if user32.IsIconic(hwnd) or not w or not h:
+        # a minimized render window has no client area to capture: restore it (the harness started this Dolphin)
+        user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+        time.sleep(1.0)
+        win = window(pid)
+        if not win:
+            print("no window")
+            return
+        _a, hwnd, w, h = win
     hdc = user32.GetDC(hwnd)
     mem = gdi32.CreateCompatibleDC(hdc)
     bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
