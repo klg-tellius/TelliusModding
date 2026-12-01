@@ -142,6 +142,16 @@ With the select tool, click the chest's tile without its zone (or untick **Scrip
 
 Radiant Dawn uses the same three pieces: the map's tile, an `@on_location` event with its action (*door*, *chest*, *visit*), and the tile record the game keeps once it is opened. Its saves use Path of Radiance's tile-record numbers for the types seen so far (0x23 chest opened); the others are not checked on Radiant Dawn. The retail chapter scripts hold 208 `@on_location` events. Only the Bandit class has `SID_VILLAGEDESTROY`, the skill that sends a unit to loot villages.
 
+Radiant Dawn's roof layer holds more than doors. Every house, tent, the church, outdoor and indoor doors, towers, indoor roofs, breakable walls and sandbags, pit covers and falling rocks keeps its own closed terrain there, over its own tiles: *House (民家)* under a house, *Tent (テント)* under a tent, *Outer door (外扉)* under a town gate, and so on. The main layer keeps the ground (a Prologue house stands on *Paving (石畳)*). At chapter start, and while the object stays closed, the game gives its tiles the roof layer's terrain. Everywhere else the roof layer is never read, and on retail maps it is a copy of the main layer.
+
+When you move, turn, place or delete one of these props in the Map Builder, its closed terrain goes with it:
+
+- A moved prop keeps its own roof records. Their heights follow the ground, so a roof stays as high above it.
+- A prop that changes size, or a new one, takes the records of another copy of the same model on the map. Failing that, it gets the terrain the retail maps give that model.
+- The tiles it leaves get the main layer back.
+
+Checked in the game on the Prologue: a house moved two rows down blocks its new tiles as *House*. Without this, its new tiles stayed *Paving* and units could walk through it. Only the 33 maps that have a roof layer can do this; the Map Builder warns on the others.
+
 ## Things to try next
 
 1. **A locked room.** Add a door in front of a room with a reinforcement inside, and set a flag in the door's event that triggers the wave ([Add and verify a reinforcement wave](32-reinforcements.md)).

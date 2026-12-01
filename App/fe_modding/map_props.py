@@ -345,10 +345,14 @@ def standing_heights(files: dict[str, bytes], data: map_file.MapData, tiles) -> 
     return out
 
 
-def sync_doors(files: dict[str, bytes]) -> list[str]:
+def sync_doors(files: dict[str, bytes], before: bytes | None = None,
+               index_map: dict[int, int | None] | None = None) -> list[str]:
     """Give every door model's tiles the roof-layer 扉 that makes them block
-    movement while closed (``map_file.sync_door_terrain``); returns its warnings."""
-    files["map.bin"], warnings = map_file.sync_door_terrain(files["map.bin"])
+    movement while closed (``map_file.sync_door_terrain``); returns its warnings.
+    On Radiant Dawn every house, door, tent... keeps its own closed terrain where it
+    stands: ``before`` is the map.bin before the edit and ``index_map`` each
+    instance's index before it (``None`` for a new one)."""
+    files["map.bin"], warnings = map_file.sync_door_terrain(files["map.bin"], before, index_map)
     return warnings
 
 
@@ -361,10 +365,11 @@ def place_prop(files: dict[str, bytes], name: str, x: int, y: int, angle: int = 
     if index is None:
         raise map_file.MapFileError(f"No object {name!r} on this map.")
     (height,) = standing_heights(files, data, [(x, y)])
-    records = map_file.instance_records(files["map.bin"])
+    before = files["map.bin"]
+    records = map_file.instance_records(before)
     records.append(map_file.instance_record(data.build_desc[index], index, x, y, angle, height))
-    files["map.bin"] = map_file.set_build_instances(files["map.bin"], records)
-    sync_doors(files)
+    files["map.bin"] = map_file.set_build_instances(before, records)
+    sync_doors(files, before, {i: i for i in range(len(records) - 1)})
     return len(records) - 1
 
 
@@ -377,13 +382,14 @@ def move_instance(files: dict[str, bytes], index: int, x: int, y: int) -> None:
     dx, dy = x - inst.x, y - inst.y
     old_ground, new_ground = standing_heights(files, data, [(inst.x, inst.y), (x, y)])
     height = inst.height() + new_ground - old_ground
-    records = map_file.instance_records(files["map.bin"])
+    before = files["map.bin"]
+    records = map_file.instance_records(before)
     records[index] = struct.pack(
         ">bbBbbbbbf", x, y, inst.angle % 256, inst.desc_index,
         inst.x2 + dx, inst.y2 + dy, inst.end_x2 + dx, inst.end_y2 + dy, height,
     )
-    files["map.bin"] = map_file.set_build_instances(files["map.bin"], records)
-    sync_doors(files)
+    files["map.bin"] = map_file.set_build_instances(before, records)
+    sync_doors(files, before)
 
 
 def rotate_instance(files: dict[str, bytes], index: int, angle: int) -> None:
@@ -391,10 +397,11 @@ def rotate_instance(files: dict[str, bytes], index: int, angle: int) -> None:
     192 for quarter turns), recomputing its covered-tiles rectangle."""
     data = map_file.read_map_bytes(files["map.bin"])
     inst = data.build_inst[index]
-    records = map_file.instance_records(files["map.bin"])
+    before = files["map.bin"]
+    records = map_file.instance_records(before)
     records[index] = map_file.instance_record(data.build_desc[inst.desc_index], inst.desc_index, inst.x, inst.y, angle, inst.height())
-    files["map.bin"] = map_file.set_build_instances(files["map.bin"], records)
-    sync_doors(files)
+    files["map.bin"] = map_file.set_build_instances(before, records)
+    sync_doors(files, before)
 
 
 def set_instance_object(files: dict[str, bytes], index: int, desc_index: int) -> None:
@@ -402,17 +409,19 @@ def set_instance_object(files: dict[str, bytes], index: int, desc_index: int) ->
     data = map_file.read_map_bytes(files["map.bin"])
     inst = data.build_inst[index]
     obj = data.build_desc[desc_index]
-    records = map_file.instance_records(files["map.bin"])
+    before = files["map.bin"]
+    records = map_file.instance_records(before)
     records[index] = map_file.instance_record(obj, desc_index, inst.x, inst.y, inst.angle, inst.height())
-    files["map.bin"] = map_file.set_build_instances(files["map.bin"], records)
-    sync_doors(files)
+    files["map.bin"] = map_file.set_build_instances(before, records)
+    sync_doors(files, before)
 
 
 def remove_instance(files: dict[str, bytes], index: int) -> None:
-    records = map_file.instance_records(files["map.bin"])
+    before = files["map.bin"]
+    records = map_file.instance_records(before)
     del records[index]
-    files["map.bin"] = map_file.set_build_instances(files["map.bin"], records)
-    sync_doors(files)
+    files["map.bin"] = map_file.set_build_instances(before, records)
+    sync_doors(files, before, {i: i if i < index else i + 1 for i in range(len(records))})
 
 
 # -- props of every map --------------------------------------------------------------
