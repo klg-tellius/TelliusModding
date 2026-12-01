@@ -30,6 +30,14 @@ registry flags and chain links, whole-pack replacement, individual `.g`/`.gs`/
   are signed fixed-point values divided by 64; curve key values are signed
   integers divided by `2^shift` at playback.
 
+## Particle size
+
+The emitter's draw mode (draw flags, low three bits) decides which field sizes its particles: mode 1 uses
+the mode 1 scale, mode 2 (lines) the mode 2 scale, and mode 4 (billboards) the initial S/T scale. On mode 4,
+scale S and scale T curves (channels 8 and 9) replace the initial S/T every frame, so with those curves present
+only the curves resize the particles. Checked in Dolphin on Radiant Dawn's Light (in-game checks VX1s and
+VX1r). The emitter's help line says which case applies (`particle_editor.size_source`).
+
 ## Current limits
 
 The preview still approximates the game's particle geometry and GX rendering.

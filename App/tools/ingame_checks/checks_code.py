@@ -576,32 +576,6 @@ def fixture_light_fire(ctx):
                             f"-> ({fire.labels['effect']}, {fire.labels['target']})")
 
 
-def fixture_light_particles(ctx):
-    """Visual Effects: every particle emitter of the Light spell drawn four times bigger (particle editor)."""
-    from fe_modding.formats import effects, particle_editor
-    from fe_modding.formats import animation
-    from fe_modding.game_profile import files_root_of
-    counts = {}
-    for eid in ("EID_K_LIGHT",):     # the LIGHT battle-weapon row's effect (EID_LIGHT/EID_HEAD_LIGHT: nothing, round 6)
-        path = effects.pack_path(files_root_of(ctx.project), eid)
-        parts = effects.read_effect_pack(path.read_bytes())
-        ga = next(blob for name, blob in parts.items() if name.endswith(".ga"))
-        layout = animation.read_particle_table_layout(ga)
-        if layout is None:              # EID_HEAD_LIGHT has no particle table
-            counts[eid] = 0
-            continue
-        for index, _emitter in enumerate(layout.emitters):
-            values = {}
-            for key in ("scale_s", "scale_t", "mode1_scale"):
-                value = particle_editor.field_value(ga, layout.emitters[index].record_offset,
-                                                    particle_editor.EMITTER_FIELDS[key])
-                values[key] = max(-32768, min(32767, value * 4))
-            ga = particle_editor.edit_emitter(ga, index, **values)
-        ctx.project.write_keeping_original(path, effects.build_effect_pack(effects.replace_part(parts, "ga", ga)))
-        counts[eid] = len(layout.emitters)
-    ctx.facts.update(change=f"Light's emitters drawn four times bigger: {counts}")
-
-
 def fixture_camera_weight(ctx):
     """RD Battle Data (FE10Battle Edit fields): the first camera choice of the first group made the only one."""
     from fe_modding.formats import fe10_battle
@@ -617,10 +591,6 @@ CHECKS += [
     Check("E1r", "rd", "Battle Weapons: Light fights with Fire's spell effect",
           ["1.0 §4 Battle Weapons effect (RD)"], play=attack_play("PID_MICAIAH", RD_TILE),
           judge=judge_fight_looks_different, setup=setup_attack_rd_animated, fixture=fixture_light_fire,
-          start=Jump("0101")),
-    Check("VX1r", "rd", "Visual Effects: the Light spell's particles four times bigger",
-          ["1.0 §4 Visual Effects / particle editor (RD)"], play=attack_play("PID_MICAIAH", RD_TILE),
-          judge=judge_fight_looks_different, setup=setup_attack_rd_animated, fixture=fixture_light_particles,
           start=Jump("0101")),
     Check("BD1r", "rd", "Battle Data: an edited FE10Battle field and a fight", ["1.0 §4 Battle Data ⭐ (RD)"],
           play=attack_play("PID_MICAIAH", RD_TILE), judge=judge_fight_runs, setup=setup_attack_rd,
@@ -935,28 +905,33 @@ def judge_fire_wave_unwarned(mod, retail, facts):
     return ok and not warned, f"{details}; the project check {'warns about ' + str(warned) if warned else 'is quiet'}"
 
 
-def judge_wave_magenta_warned(mod, retail, facts):
-    magenta = flat_magenta_frames(mod)
-    warned = "xwp/IRONSWORD.dbx" in facts.get("wave_warned", [])
-    return magenta > 0 and warned, (f"{facts['change']}: {magenta} flat magenta frames at the end of the fight; the "
-                                    f"project check {'warns about xwp/IRONSWORD.dbx' if warned else 'says nothing'}")
-
-
 for _check in CHECKS:
     if _check.id == "E1":
         _check.title = "Battle Weapons: the Iron Sword as a fire wave blade on the Steel Sword's model"
         _check.fixture = with_wave_warning(fire_on_model("STEELSWORD"))
         _check.judge = judge_fire_wave_unwarned
     if _check.id == "E1c":
-        _check.title = "Wave blade on the Iron Sword's model - magenta, and warned"
+        _check.title = "Wave blade on the Iron Sword's model (no blade markers) - fights, and warned"
         _check.fixture = with_wave_warning(fixture_fire_no_crit)
-        _check.judge = judge_wave_magenta_warned
+        _check.judge = lambda mod, retail, facts: judge_wave_unmarked_warned(mod, retail, facts)
+
+
+# E1c (2026-12-01): the Iron Sword's model drew the fire wave with no magenta in four runs in a row (2026-11-25 and
+# three on 2026-12-01); the flash was seen once (2026-11-24 19:42) and its cause is open. E1c now records what
+# reproduces: the fight runs with fire on screen and no magenta, and the project check still cautions about the
+# model. A flash shows up as a FAIL with its frame count, so a rerun that catches it again is not lost.
+
+def judge_wave_unmarked_warned(mod, retail, facts):
+    ok, details = judge_fire_wave(mod, retail, facts)
+    warned = "xwp/IRONSWORD.dbx" in facts.get("wave_warned", [])
+    return ok and warned, (f"{details}; the project check "
+                           f"{'cautions about xwp/IRONSWORD.dbx' if warned else 'says nothing'}")
 
 
 
-# -- VX1t / VX1r (group C, 2026-11-24): Light's particles on screen. Scaling them alone could not be judged from
-# screenshots (the beam, one frame long, dominates). Both runs draw EID_K_LIGHT's textures magenta (alpha kept);
-# VX1r also draws the particles four times bigger, so its magenta area must clearly exceed VX1t's.
+# -- VX1t (group C, 2026-11-24): every EID_K_LIGHT texture drawn magenta (alpha kept), proving the LIGHT row's
+# pack is what the fight draws. Its magenta is mostly the beam (mesh materials); the particle size runs below
+# (VX1p / VX1s / VX1r) mark the particles' own texture instead.
 
 def _light_textures_magenta(ctx):
     import io
@@ -982,12 +957,6 @@ def fixture_light_magenta(ctx):
     ctx.facts.update(change=f"EID_K_LIGHT: {count} textures magenta (alpha kept)")
 
 
-def fixture_light_magenta_bigger(ctx):
-    count = _light_textures_magenta(ctx)
-    fixture_light_particles(ctx)
-    ctx.facts.update(change=f"EID_K_LIGHT: {count} textures magenta, particles four times bigger")
-
-
 def magenta_area(obs) -> float:
     """The most magenta-ish screen share in any battle frame (additive magenta over a dark scene included)."""
     from PIL import Image
@@ -1005,26 +974,158 @@ def judge_light_drawn(mod, retail, facts):
                                      f"the LIGHT row's effect pack is what the fight draws")
 
 
-def judge_light_bigger(mod, retail, facts):
-    import json
-    base = ROOT / "out" / "VX1t_mod" / "observations.json"
-    if not base.is_file():
-        return False, "run VX1t first"
-    t = magenta_area(json.loads(base.read_text(encoding="utf-8")))
-    m = magenta_area(mod)
-    return m > 1.5 * t and m > 0.005, (f"{facts['change']}: up to {m:.1%} of a frame magenta, against {t:.1%} "
-                                       f"with the textures alone (VX1t)")
-
-
-for _check in CHECKS:
-    if _check.id == "VX1r":
-        _check.title = "Visual Effects: Light's particles four times bigger (magenta marked)"
-        _check.fixture = fixture_light_magenta_bigger
-        _check.judge = judge_light_bigger
 CHECKS.append(Check("VX1t", "rd", "Visual Effects: Light's effect textures magenta (the pack the fight draws)",
                     ["1.0 §4 Visual Effects (RD)"], play=attack_play("PID_MICAIAH", RD_TILE),
                     judge=judge_light_drawn, setup=setup_attack_rd_animated, fixture=fixture_light_magenta,
                     start=Jump("0101")))
+
+
+# -- VX1p / VX1s / VX1r (2026-12-01): the first VX1r scaled the emitters' initial S/T and mode 1 scale, saw
+# nothing, and was judged against VX1t, whose magenta is mostly the beam (mesh materials). Light's two emitters:
+#   0 |particle1|         mode 4 (billboard), material 14 = texture 6 (no other material uses it); its stages
+#                         carry scale S and scale T curves (channels 8, 9), which set the size every frame;
+#   1 |splash1_particle1| mode 2 (line), material 15 (untextured); sized by the mode 2 scale (+0x12).
+# These runs mark only texture 6 magenta (emitter 0's particles alone) and compare like with like:
+#   VX1p  texture 6 magenta, nothing else: the baseline;
+#   VX1s  plus the initial S/T four times bigger (probe: no change expected, the curves override it);
+#   VX1r  plus every scale curve (channels 3, 8, 9) four times bigger (scale shift - 2: exact, no overflow).
+# The measure is the magenta share summed over all battle frames, not the largest single frame.
+
+def _light_pack(ctx):
+    from fe_modding.formats import effects
+    from fe_modding.game_profile import files_root_of
+    path = effects.pack_path(files_root_of(ctx.project), "EID_K_LIGHT")
+    return path, effects.read_effect_pack(path.read_bytes())
+
+
+def _part(parts, suffix):
+    return next(name for name in parts if name.endswith(suffix))
+
+
+def _emitter_texture(parts, emitter_index: int) -> int:
+    from fe_modding.formats import animation, model as model_fmt
+    gs = model_fmt.read_model_bytes(parts[_part(parts, ".gs")])
+    material_index = animation.read_particle_table_layout(parts[_part(parts, ".ga")]).emitters[emitter_index].material_index
+    tex = gs.materials[material_index].textures[0].tex_id
+    if any(t.tex_id == tex for i, m in enumerate(gs.materials) if i != material_index for t in m.textures):
+        raise RuntimeError(f"texture {tex} is shared with another material: the marking would not isolate the emitter")
+    return tex
+
+
+def _mark_particle_texture(parts) -> tuple[dict, int]:
+    import io
+    from PIL import Image
+    from fe_modding.formats import effects, tpl
+    tex = _emitter_texture(parts, 0)
+    data = parts[_part(parts, ".tpl")]
+    image = tpl.read_tpl_images(io.BytesIO(data))[tex]
+    flat = Image.new("RGBA", image.size, (255, 0, 255, 255))
+    flat.putalpha(image.convert("RGBA").getchannel("A"))
+    return effects.replace_part(parts, "tpl", tpl.replace_image(data, tex, flat)), tex
+
+
+def _write_light(ctx, path, parts) -> None:
+    from fe_modding.formats import effects
+    ctx.project.write_keeping_original(path, effects.build_effect_pack(parts))
+
+
+def fixture_light_particle_marked(ctx):
+    path, parts = _light_pack(ctx)
+    parts, tex = _mark_particle_texture(parts)
+    _write_light(ctx, path, parts)
+    ctx.facts.update(change=f"EID_K_LIGHT texture {tex} (emitter 0's particles only) magenta")
+
+
+def fixture_light_initial_st_bigger(ctx):
+    from fe_modding.formats import effects, particle_editor
+    path, parts = _light_pack(ctx)
+    parts, tex = _mark_particle_texture(parts)
+    ga = parts[_part(parts, ".ga")]
+    rec = particle_editor._emitter(ga, 0).record_offset
+    values = {k: max(-32768, min(32767, 4 * particle_editor.field_value(ga, rec, particle_editor.EMITTER_FIELDS[k])))
+              for k in ("scale_s", "scale_t")}
+    ga = particle_editor.edit_emitter(ga, 0, **values)
+    _write_light(ctx, path, effects.replace_part(parts, "ga", ga))
+    ctx.facts.update(change=f"EID_K_LIGHT texture {tex} magenta; emitter 0 initial S/T x4 (raw {values})")
+
+
+def fixture_light_scale_curves_bigger(ctx):
+    from fe_modding.formats import animation, effects, particle_editor
+    path, parts = _light_pack(ctx)
+    parts, tex = _mark_particle_texture(parts)
+    ga = parts[_part(parts, ".ga")]
+    emitter = animation.read_particle_table_layout(ga).emitters[0]
+    changed = 0
+    for index in range(emitter.curve_count):
+        curve = animation.read_particle_curve(ga, emitter, index)
+        if curve.channel in (3, 8, 9):
+            if curve.scale_shift < 2:
+                raise RuntimeError(f"curve {index}: scale shift {curve.scale_shift} too small to divide by 4")
+            ga = particle_editor.edit_curve(ga, 0, index, scale_shift=curve.scale_shift - 2)
+            changed += 1
+    if not changed:
+        raise RuntimeError("emitter 0 has no scale curve")
+    _write_light(ctx, path, effects.replace_part(parts, "ga", ga))
+    ctx.facts.update(change=f"EID_K_LIGHT texture {tex} magenta; emitter 0's {changed} scale curves x4")
+
+
+def magenta_total(run: str) -> float:
+    """The magenta screen share summed over every battle frame of ``out/<run>`` (particles show on many frames,
+    each small). Read from the run's folder: ``obs["shot"]`` is None when the closing screenshot failed."""
+    from PIL import Image
+    total = 0.0
+    frames = sorted((ROOT / "out" / run / "shots").glob("battle_*.png"))
+    if not frames:
+        raise RuntimeError(f"out/{run} holds no battle frames")
+    for path in frames:
+        img = Image.open(path).convert("RGB").resize((160, 85))
+        px = list(img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata())
+        total += sum(1 for r, g, b in px if r > 110 and b > 110 and g < 0.6 * min(r, b)) / len(px)
+    return total
+
+
+def _vx1p_total():
+    return magenta_total("VX1p_mod") if (ROOT / "out" / "VX1p_mod" / "shots").is_dir() else None
+
+
+def judge_particles_marked(mod, retail, facts):
+    m, r = magenta_total("VX1p_mod"), magenta_total("VX1p_retail")
+    return m > 0.01 and r < 0.002, (f"{facts['change']}: magenta summed over the battle frames {m:.1%} of a frame "
+                                    f"(retail {r:.2%}): emitter 0's particles are on screen")
+
+
+def judge_initial_st_ignored(mod, retail, facts):
+    base = _vx1p_total()
+    if base is None:
+        return False, "run VX1p first"
+    m = magenta_total("VX1s_mod")
+    return m < 2 * base, (f"{facts['change']}: magenta summed {m:.1%} against {base:.1%} with the marking alone "
+                          f"(VX1p)")
+
+
+def judge_curves_bigger(mod, retail, facts):
+    base = _vx1p_total()
+    if base is None:
+        return False, "run VX1p first"
+    m = magenta_total("VX1r_mod")
+    return m > 3 * base and base > 0.01, (f"{facts['change']}: magenta summed {m:.1%} against {base:.1%} with the "
+                                          f"marking alone (VX1p): {m / base if base else 0:.1f} times the area")
+
+
+CHECKS += [
+    Check("VX1p", "rd", "Visual Effects: Light's particle texture magenta (emitter 0 alone)",
+          ["1.0 §4 Visual Effects / particle editor (RD)"], play=attack_play("PID_MICAIAH", RD_TILE, frames=150),
+          judge=judge_particles_marked, setup=setup_attack_rd_animated, fixture=fixture_light_particle_marked,
+          start=Jump("0101"), speed=0.3, minutes=20),
+    Check("VX1s", "rd", "Visual Effects: a particle's initial S/T under scale curves (no change expected)", [],
+          play=attack_play("PID_MICAIAH", RD_TILE, frames=150), judge=judge_initial_st_ignored,
+          setup=setup_attack_rd_animated, fixture=fixture_light_initial_st_bigger, start=Jump("0101"),
+          retail=False, speed=0.3, minutes=20, probe=True),
+    Check("VX1r", "rd", "Visual Effects: Light's particles four times bigger through their scale curves",
+          ["1.0 §4 Visual Effects / particle editor (RD)"], play=attack_play("PID_MICAIAH", RD_TILE, frames=150),
+          judge=judge_curves_bigger, setup=setup_attack_rd_animated, fixture=fixture_light_scale_curves_bigger,
+          start=Jump("0101"), retail=False, speed=0.3, minutes=20),
+]
 
 
 

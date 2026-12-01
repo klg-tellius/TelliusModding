@@ -113,7 +113,13 @@ Press **Add effect…**. Set **Effect name** `EID_TUTORIAL_FIRE`, keep **Clone e
 | **Apply fields** | Applies the shown fields to the effect in the editor. |
 | **Save effect** / **Undo** / **Discard edits** / **Close** | Write the pack, undo the last change, drop all edits, close (asks when edits are unsaved). |
 
-Checked in game on Radiant Dawn's Light spell: textures replaced in its pack (`EID_K_LIGHT`) show in the fight, but the emitters' **initial S/T scale** and **mode 1 scale** set four times higher change nothing visible. Their exact effect is not known yet.
+What sets a particle's size depends on the emitter; the help line under an emitter's fields names it:
+
+- **Draw flags** mode 1 (low three bits = 1): the **Mode 1 scale**.
+- Mode 2, line particles: the **Mode 2 scale**. The initial S/T scale is not used.
+- Mode 4, billboards: the **initial S/T scale**, unless the stages carry **scale S** and **scale T** curves (channels 8 and 9). Those curves set the size every frame and the initial value no longer shows. To resize such particles, edit the curves' keys, or lower each curve's **scale shift** by 1 to double them (by 2 to make them four times bigger).
+
+Checked in game on Radiant Dawn's Light spell (`EID_K_LIGHT`): its billboard emitter has scale S and T curves. Four times the initial S/T changed nothing on screen; four times the curves drew the particles over 3.3 times the area. <span class="confidence confidence--confirmed">in game</span>
 
 ## Things to try next
 

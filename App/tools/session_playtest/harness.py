@@ -62,6 +62,26 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _make_writable(tree: Path) -> None:
+    """Clear the read-only flag on every file of ``tree`` (a copy the harness owns, never a link)."""
+    for folder, _dirs, files in os.walk(tree):
+        for name in files:
+            path = Path(folder) / name
+            if not os.access(path, os.W_OK):
+                os.chmod(path, 0o666)
+
+
+def _rmtree_own(tree: Path) -> None:
+    """``shutil.rmtree`` for a folder of copies the harness owns, read-only ones included."""
+    def retry(function, failed, _error):
+        os.chmod(failed, 0o666)
+        function(failed)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(tree, onexc=retry)
+    else:
+        shutil.rmtree(tree, onerror=retry)
+
+
 class WorkProject:
     """One full copy of the clean disc in a throw-away project. Each fixture edits it through the
     app's own functions; :meth:`collect` lists what changed and :meth:`revert` puts it back."""
@@ -79,6 +99,7 @@ class WorkProject:
         if not (self.extracted / "sys" / "main.dol").is_file():
             print(f"Copying the clean disc to {self.extracted} (once)...", flush=True)
             shutil.copytree(base, self.extracted, dirs_exist_ok=True)
+        _make_writable(self.extracted)      # copies of a read-only (vanilla store) disc keep its flag
         self._resync_with_base()
         self.snapshot = _snapshot(self.extracted)
         self.revert()
@@ -99,7 +120,10 @@ class WorkProject:
                     if st.st_size == cs.st_size and st.st_mtime_ns == cs.st_mtime_ns:
                         continue
                 path.parent.mkdir(parents=True, exist_ok=True)
+                if path.is_file():
+                    os.chmod(path, 0o666)
                 shutil.copy2(clean, path)
+                os.chmod(path, 0o666)
                 restored.append(rel)
         if restored:
             print(f"Restored {len(restored)} work files from the clean disc: {restored[:5]}", flush=True)
@@ -110,8 +134,9 @@ class WorkProject:
             if item.name in keep:
                 continue
             if item.is_dir() and not item.is_symlink():
-                shutil.rmtree(item)
+                _rmtree_own(item)
             else:
+                os.chmod(item, 0o666)
                 item.unlink()
         for sub in ("source", "build", "originals"):
             (self.directory / sub).mkdir(exist_ok=True)
@@ -144,7 +169,9 @@ class WorkProject:
                 if self.snapshot.get(rel) == (st.st_size, st.st_mtime_ns):
                     continue
                 if rel in self.snapshot:
+                    os.chmod(path, 0o666)
                     shutil.copy2(self.base / rel, path)
+                    os.chmod(path, 0o666)       # copy2 brings a read-only clean disc's flag along
                     st = path.stat()
                     self.snapshot[rel] = (st.st_size, st.st_mtime_ns)
                 else:
@@ -161,8 +188,13 @@ class WorkProject:
 
 # -- run trees ------------------------------------------------------------------------------------
 
-def _remove_tree(path: Path) -> None:
-    """Delete a run tree. It only holds copies and hard links, never junctions; refuse otherwise."""
+def _remove_tree(path: Path, shared_root: Optional[Path] = None) -> None:
+    """Delete a run tree. It only holds copies and hard links, never junctions; refuse otherwise.
+
+    A clean disc adopted by the app's vanilla store is read-only, and so is every hard link to it:
+    Windows refuses to unlink those. Such a link is made writable, removed, and the flag set again
+    on the shared file (``shared_root`` / the same relative path), as ``vanilla_store.unlink_shared``
+    does; clearing the flag on one link clears it on all of them."""
     if not path.exists():
         return
     for folder, dirs, _files in os.walk(path):
@@ -170,13 +202,30 @@ def _remove_tree(path: Path) -> None:
             sub = Path(folder) / name
             if sub.is_symlink() or (hasattr(sub, "is_junction") and sub.is_junction()):
                 raise RuntimeError(f"{sub} is a link; remove it by hand (rmdir) before deleting {path}.")
-    shutil.rmtree(path)
+
+    def unlink_read_only(_function, failed, _error):
+        failed = Path(failed)
+        if not failed.is_file():
+            raise _error if isinstance(_error, BaseException) else _error[1]
+        mode = failed.stat().st_mode
+        os.chmod(failed, mode | 0o200)
+        try:
+            failed.unlink()
+        finally:
+            shared = shared_root / failed.relative_to(path) if shared_root is not None else None
+            if shared is not None and shared.exists():
+                os.chmod(shared, mode)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=unlink_read_only)
+    else:
+        shutil.rmtree(path, onerror=unlink_read_only)
 
 
 def assemble_run_tree(base: Path, patch: Path, run: Path) -> Path:
     """Build ``run`` from the clean disc ``base`` plus the patch folder; returns its main.dol."""
     _remove_tree(run / "sys")
-    _remove_tree(run / "files")
+    _remove_tree(run / "files", base / "files")
     overlay = {p.relative_to(patch).as_posix(): p for p in patch.rglob("*") if p.is_file()
                and p.relative_to(patch).parts[0] in ("sys", "files")}
     (run / "sys").mkdir(parents=True)
