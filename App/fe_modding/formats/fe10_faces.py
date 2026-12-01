@@ -10,7 +10,22 @@
                           (-1 for faces without moving parts)
     +0x1C  s16 x2         where the cut-in is cropped from the body (checked: IKE's cut-in is the
                           body at 83,78 pixel for pixel)
-    +0x20  s16 x8         not read by this module yet
+    +0x20  u16            flags: 0x1 the eyes animate, 0x2 the mouth animates, 0x4 the large
+                          portrait ID is registered too (all three checked on the 316 records)
+    +0x22  u16            image of the 64x64 menu face in the .cms (14; 0xFFFF none)
+    +0x24  u8             mouth set: 0 lets a scene ask for the alternate closed mouth (frame 7
+                          instead of 4)
+    +0x25  u8             depth: value / 255 added to the draw depth (higher is behind)
+    +0x26  s16            pixels the face is lowered in the unit item windows
+    +0x28  s16 x2         X, Y offset of the portrait on the ending card (X mirrored with it)
+    +0x2C  s16            the face's picture in the Library face sheet (glossary, Character Tree);
+                          -1 when the character is not in the Library
+    +0x2E  s16            no reader (0 everywhere)
+
++0x20..+0x27 is Path of Radiance's face record tail (``fe9_portraits``). Readers in RFEE01
+``main.dol``: 0x800C3D30 (load), 0x800C5EA4 and 0x800C4DDC (flags, mouth set), 0x800C48A8 (menu
+face), 0x800C5D90 (depth), 0x801E9CA8 (menu offset), 0x80270348 ``EpilogueProc`` (ending offset),
+0x800C4AAC / 0x800C4C3C (Library face).
 
 ``<NAME>.cms`` is an LZ10 TPL of 15 images: 0 the cut-in (192x128), 1 the body (336x336), 2-7 the
 mouth frames, 8-10 eye A and 11-13 eye B frames, 14 the 64x64 menu face. Body and cut-in have
@@ -44,7 +59,72 @@ class FaceRecord:
     eye_b: tuple[int, int]
     mouth: tuple[int, int]
     cut_in_origin: tuple[int, int]
+    #: The eight halfwords at +0x20 as stored; the properties below name them.
     extra: tuple[int, ...]
+
+    @property
+    def flags(self) -> int:
+        return self.extra[0] & 0xFFFF
+
+    @property
+    def mini_portrait(self) -> int:
+        return self.extra[1] & 0xFFFF
+
+    @property
+    def default_mouth(self) -> int:
+        return (self.extra[2] >> 8) & 0xFF
+
+    @property
+    def depth(self) -> int:
+        return self.extra[2] & 0xFF
+
+    @property
+    def menu_offset(self) -> int:
+        return self.extra[3]
+
+    @property
+    def ending_offset(self) -> tuple[int, int]:
+        return self.extra[4], self.extra[5]
+
+    @property
+    def library_face(self) -> int:
+        return self.extra[6]
+
+
+FLAG_EYES, FLAG_MOUTH, FLAG_LARGE = 0x1, 0x2, 0x4
+
+
+def _s16(value: int) -> int:
+    value = int(value) & 0xFFFF
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def with_fields(record: FaceRecord, *, flags: int | None = None, mini_portrait: int | None = None,
+                default_mouth: int | None = None, depth: int | None = None,
+                menu_offset: int | None = None, ending_offset: tuple[int, int] | None = None,
+                library_face: int | None = None, **plain) -> FaceRecord:
+    """A copy of ``record`` with named fields (and any plain dataclass fields) replaced."""
+    from dataclasses import replace
+    extra = list(record.extra)
+    if flags is not None:
+        if not 0 <= flags <= 0xFFFF:
+            raise ValueError("Face flags are a 16-bit value.")
+        extra[0] = _s16(flags)
+    if mini_portrait is not None:
+        if not 0 <= mini_portrait <= 0xFFFF:
+            raise ValueError("The menu face image is 0-65535.")
+        extra[1] = _s16(mini_portrait)
+    mouth = record.default_mouth if default_mouth is None else default_mouth
+    deep = record.depth if depth is None else depth
+    if not (0 <= mouth <= 255 and 0 <= deep <= 255):
+        raise ValueError("Mouth set and depth are 0-255.")
+    extra[2] = _s16(mouth << 8 | deep)
+    for index, value in ((3, menu_offset), (6, library_face)):
+        if value is not None:
+            extra[index] = int(value)
+    if ending_offset is not None:
+        extra[4], extra[5] = (int(v) for v in ending_offset)
+    return replace(record, extra=tuple(extra), **plain)
 
 
 def read_face_data(data: bytes) -> list[FaceRecord]:
@@ -91,7 +171,7 @@ def _validate_record(record: FaceRecord) -> None:
         raise ValueError("The portrait filename must be a .cms file name.")
     values = (*record.eye_a, *record.eye_b, *record.mouth, *record.cut_in_origin, *record.extra)
     if len(values) != 16 or any(not -0x8000 <= int(value) <= 0x7FFF for value in values):
-        raise ValueError("Face coordinates and unknown values must fit signed 16-bit fields.")
+        raise ValueError("Face coordinates and offsets must fit signed 16-bit fields.")
 
 
 def patch_face_record(data: bytes, index: int, record: FaceRecord) -> bytes:

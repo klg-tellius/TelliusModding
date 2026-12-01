@@ -60,6 +60,14 @@ Six small files in the root of Radiant Dawn's disc hold the Info glossary, the C
 
   Two lists of name pointers, each after a count: 35 chapter IDs (`C0105` to `C0407e`) and 69 PIDs closed by `OTHER`. The Conversation Room loads them next to the conversation list of [FE10Conversation.cms](./rd-conversation-data.md), whose records name each conversation's chapter and speakers. They are the room's two orders, **By chapter** and **By character**: on the European disc, with `C0108` moved to the front of the chapter list, the room's chapter list started at Part I Ch.7. <span class="confidence confidence--confirmed">in game</span>
 
+  How the room uses them: the first menu picks the order, then moves through that list. Choosing an entry lists the conversations that match it, at most 39: <span class="confidence confidence--confirmed">engine</span>
+
+  - **A chapter ID** lists every conversation record of that chapter, under the chapter's title. The heading is looked up in the chapter table, so the ID must be a real chapter.
+  - **A PID** lists every record that names that character among its seven speakers, under the character's name.
+  - **`OTHER`** lists every record with no speaker, under `MCR_OTHER`. The retail disc has one: the townspeople talk of 3-10.
+
+  An entry that matches no record does nothing when chosen. In the conversation list, a conversation whose seen flag is set plays; any other gives the error sound. A conversation with more than one speaker appears under each of them.
+
 ## FE10Epilogue.bin: endings
 
   Data offsets 0 and 4 point at the build time and author. The symbol `EPILOGUE_DATA` is a count and 44-byte records, one per character in the order the epilogue shows them, with texts from `Mess/e_epilogue.m`: <span class="confidence confidence--confirmed">engine</span>
@@ -93,7 +101,7 @@ Six small files in the root of Radiant Dawn's disc hold the Info glossary, the C
     <tr><td>+0x18</td><td>The class-name card shown before and above the scene ("Fighter"): <code>intro/&lt;name&gt;.cms</code>, an LZ10-compressed TPL</td></tr>
     <tr><td>+0x1C</td><td>Description (<code>MS_INTRO_...</code> in <code>intro.m</code>)</td></tr>
     <tr><td>+0x20, +0x24</td><td><code>兵種紹介</code> on every record; the weapon by its Japanese name (<code>なし</code> for none)</td></tr>
-    <tr><td>+0x28</td><td>300 on every record, not traced; 600 on the first record did not visibly lengthen its scene</td></tr>
+    <tr><td>+0x28</td><td>How long the class stays on screen, in frames (300, five seconds, on every record; read as a signed 16-bit value). A button press before then leaves the demo. The stat bars fill over the first 100 frames, so a shorter time cuts them off. Each class also takes about six seconds to load and fade in and out, whatever this value. With 900 on every record, each class stayed on screen 10.3 seconds longer than retail, as 600 more frames at 60 a second predicts <span class="confidence confidence--confirmed">in game</span></td></tr>
     <tr><td>+0x2C</td><td>Up to five motions played in turn (<code>攻撃１</code>, <code>構え</code>...), zero after the last</td></tr>
   </tbody></table>
 </div>

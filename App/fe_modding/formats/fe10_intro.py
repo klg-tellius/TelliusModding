@@ -14,7 +14,9 @@ stages each class in battle. Per record:
 +18   picture: ``intro/<name>.cms``, an LZ10 TPL
 +1C   description message (``MS_INTRO_...`` in ``intro.m``)
 +20   ``兵種紹介`` on every record / +24 weapon by Japanese name (``なし`` for none)
-+28   u32, 300 on every record (not traced)
++28   display time in frames (300 = 5 s on every record): ``0x8026AF24`` copies it, as an s16, to the
+      scene's limit and ``0x8026B0E8`` counts frames up to it; a button press before then leaves
+      the demo, and the stat bars fill over the first 100 frames (checked in Dolphin: in-game check CI1)
 +2C   up to five motions played in turn (``攻撃１``, ``構え``...), zero after the last
 ====  =====================================================================================
 """

@@ -155,6 +155,8 @@ Test at least one infantry class and one flier. A prop model never makes its cel
 
 On Radiant Dawn maps the form also shows **Mirror model in X**, which flips the model across its footprint, and **Sub-tile x** and **Sub-tile y**: signed offsets from -128 to 127, in 1/64 of a tile. The Build canvas and the 3D view draw both. Neither has been checked in game yet.
 
+On Radiant Dawn, houses, tents, doors, gates, towers and other props that change their tiles' terrain while closed take that terrain with them when you move, turn or place them (see [Doors, chests, and keys](76-doors-chests-keys.md#on-radiant-dawn)).
+
 The displayed **height** is an instance offset expressed relative to the map convention. Placement normally samples terrain at the anchor cell center. A prop spanning uneven ground may still need visual and runtime inspection across its whole footprint.
 
 ### GLB animation choices

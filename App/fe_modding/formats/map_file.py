@@ -1861,8 +1861,10 @@ def roof_instances(data: "MapData") -> list[int]:
 
 def door_warnings(data: "MapData") -> list[str]:
     """Why this map's doors and roofs would not work in game, whatever their terrain."""
-    if data.layout.game == "fe10" or data.capacity is None:
+    if data.capacity is None:
         return []
+    if data.layout.game == "fe10":
+        return rd_roof_warnings(data)
     doors = door_tiles(data)
     roofs = roof_instances(data)
     if not doors and not roofs:
@@ -1883,7 +1885,8 @@ def door_warnings(data: "MapData") -> list[str]:
     return warnings
 
 
-def sync_door_terrain(data: bytes) -> tuple[bytes, list[str]]:
+def sync_door_terrain(data: bytes, before: bytes | None = None,
+                      index_map: dict[int, int | None] | None = None) -> tuple[bytes, list[str]]:
     """Fill the roof layer the way vanilla does under doors and building roofs, so a closed
     door blocks its tile and a closed roof hides its room (see the notes above).
 
@@ -1898,9 +1901,14 @@ def sync_door_terrain(data: bytes) -> tuple[bytes, list[str]]:
       get the combined record back; a tile with the same terrain in both layers is a permanent
       one and is kept.
 
-    Path of Radiance only: Radiant Dawn maps are returned unchanged. Every staged US retail
-    map comes back byte for byte. Returns the new map.bin and :func:`door_warnings`."""
+    Radiant Dawn keeps each object's own closed terrain in the roof layer instead:
+    :func:`sync_rd_roof_terrain`, which uses ``before`` (the map.bin before the edit) and
+    ``index_map`` (instance index now -> index before, ``None`` for a new one). Every staged US
+    retail map of either game comes back byte for byte. Returns the new map.bin and
+    :func:`door_warnings`."""
     parsed = read_map_bytes(data)
+    if parsed.layout.game == "fe10" and parsed.capacity is not None and parsed.panel_index is not None:
+        return sync_rd_roof_terrain(data, before, index_map)
     if parsed.layout.game == "fe10" or parsed.capacity is None or parsed.panel_index is None:
         return data, []
     warnings = door_warnings(parsed)
@@ -1960,6 +1968,148 @@ def sync_door_terrain(data: bytes) -> tuple[bytes, list[str]]:
             records.append(record)
         grid[x][y] = index_of[record]
     return write_panel_layer(data, "panelindexRoof", "uniquepanelRoof", grid, records), warnings
+
+
+
+# -- Radiant Dawn: each object's closed terrain ----------------------------------------
+#
+# RFEE01 ``map_init_terrain`` (0x801379F8) loads ``<map>:uniquepanel``; then, when mapdata's flag
+# word (+0xB4) has 0x10000000, every instance whose descriptor has 0x800 or 0x1000
+# (``rd_map_object_uses_terrain_footprint`` 0x801CA1E8: flag byte c 0x08 / 0x10, not effect bit
+# 0x10) and is still closed (state & 0xC == 0) takes ``roofpanel`` / ``roofindex`` over its
+# rectangle (``map_apply_roof_terrain`` 0x80138000, instance x2..end_x2, y2..end_y2). The roof layer
+# holds each object's own closed terrain: houses 民家, tents テント, the church 教会, doors 扉 /
+# 外扉, towers 塔, indoor roofs 屋根, breakable walls and sandbags, pit covers 橋蓋, falling
+# rocks 落石. Outside every footprint it equals the main layer on all 33 retail maps that have
+# one (128 maps, US).
+
+#: The closed terrain of each retail model that uses the roof layer (the majority on RFEE01; the
+#: church and house_day04 leave a few tiles, their entrances, on the main layer).
+RD_CLOSED_TERRAIN = {
+    "bar_crm01": "民家", "chch_day01": "教会", "door_beg01": "外扉", "door_beg02": "外扉",
+    "door_crm01": "外扉", "door_crm02": "扉", "gate_beg01": "外扉", "gate_beg02": "外扉",
+    "gate_day01": "外扉", "house_beg01": "民家", "house_beg02": "民家", "house_beg07": "民家",
+    "house_crm01": "民家", "house_crm02": "民家", "house_day01": "民家", "house_day02": "民家",
+    "house_day04": "民家", "indr0103dr01": "扉", "indr0108dr01": "扉", "indr0108dr02": "扉",
+    "indr0108latt01": "扉", "indr0108rf01": "屋根", "indr0108rf02": "屋根", "indr0108rf03": "屋根",
+    "indr0111dr01": "扉", "indr0205br01": "壊れる外射壁", "indr0205br02": "壊れる外射壁",
+    "indr0205dr01": "扉", "indr0205dr02": "外扉", "indr0405dr01": "扉", "indr0405rf01": "屋根",
+    "indr0405rf02": "屋根", "indr0405rf03": "屋根", "rock01": "落石", "sdbg09": "壊れる土嚢",
+    "tent_beg01": "テント", "tent_beg02": "テント", "tutorial02_door": "扉", "twer_beg01": "塔",
+    "wall_sand_br01": "壊れる射壁",
+}
+
+
+def rd_uses_roof_layer(obj: MapObject) -> bool:
+    """Whether a Radiant Dawn object takes the roof layer over its tiles while closed."""
+    return bool(obj.flag_bits_c & (ROOF_OBJECT_FLAG | DOOR_OBJECT_FLAG)) and not obj.effect_type & 0x10
+
+
+def _rd_roof_instances(data: "MapData") -> list[int]:
+    return [i for i, inst in enumerate(data.build_inst)
+            if 0 <= inst.desc_index < len(data.build_desc) and rd_uses_roof_layer(data.build_desc[inst.desc_index])]
+
+
+def rd_roof_warnings(data: "MapData") -> list[str]:
+    """Why a Radiant Dawn map's houses, doors and other closed objects would not block their tiles."""
+    if not _rd_roof_instances(data):
+        return []
+    if data.panel_index_roof is None:
+        return ["This map has no roof layer (roofindex/roofpanel): its doors, houses and tents don't "
+                "change the terrain of their tiles."]
+    if data.extra is not None and not data.extra.unknown_tail & MAP_EXTRA_FOOTPRINT_MASK:
+        return ["mapdata flag 0x10000000 is clear: the game ignores this map's roof layer."]
+    return []
+
+
+def sync_rd_roof_terrain(data: bytes, before: bytes | None = None,
+                         index_map: dict[int, int | None] | None = None) -> tuple[bytes, list[str]]:
+    """Give every Radiant Dawn object that uses the roof layer its closed terrain where it now
+    stands, and the main layer back everywhere else.
+
+    An object keeps its own roof records when its footprint has the same size as before (moved:
+    the corners follow the ground's change, so a roof stays as high above it). Otherwise it takes
+    the records of another instance of the same model and size, or :data:`RD_CLOSED_TERRAIN`
+    with the main layer's corners. ``before`` is the map.bin before the edit (default ``data``)
+    and ``index_map`` maps each instance now to its index before (default: the same index)."""
+    parsed = read_map_bytes(data)
+    warnings = rd_roof_warnings(parsed)
+    if parsed.panel_index_roof is None or parsed.capacity is None:
+        return data, warnings
+    old_data = before if before is not None else data
+    old = read_map_bytes(old_data) if before is not None else parsed
+    if index_map is None:
+        index_map = {i: i for i in range(min(len(parsed.build_inst), len(old.build_inst)))}
+    width, height = parsed.capacity.x_size, parsed.capacity.y_size
+
+    def corners(panel: UniquePanel) -> tuple[int, int, int, int]:
+        return (panel.top_left_elevation, panel.top_right_elevation,
+                panel.bottom_left_elevation, panel.bottom_right_elevation)
+
+    def tile(layer_data: bytes, layer: "MapData", x: int, y: int, roof: bool) -> tuple[tuple, str]:
+        panel = (layer.unique_panel_roof[layer.panel_index_roof[x][y]] if roof
+                 else layer.unique_panel[layer.panel_index[x][y]])
+        return corners(panel), pointer_string(layer_data, panel.terrain_type_ptr)
+
+    def size(inst) -> tuple[int, int]:
+        return inst.end_x2 - inst.x2, inst.end_y2 - inst.y2
+
+    def name_of(layer: "MapData", inst) -> str:
+        return layer.build_desc[inst.desc_index].filename
+
+    old_users = set(_rd_roof_instances(old)) if old.panel_index_roof is not None else set()
+    main = {(x, y): tile(data, parsed, x, y, False) for x in range(width) for y in range(height)}
+    desired = dict(main)
+    unknown = set()
+    for i in _rd_roof_instances(parsed):
+        inst = parsed.build_inst[i]
+        name = name_of(parsed, inst)
+        j = index_map.get(i)
+        if j is not None and j in old_users and name_of(old, old.build_inst[j]) == name \
+                and size(old.build_inst[j]) == size(inst):
+            source = old.build_inst[j]
+        else:
+            source = next((old.build_inst[k] for k in sorted(old_users)
+                           if name_of(old, old.build_inst[k]) == name and size(old.build_inst[k]) == size(inst)), None)
+        for x, y in clipped_footprint(parsed, inst):
+            if source is not None:
+                ox, oy = source.x2 + x - inst.x2, source.y2 + y - inst.y2
+                if 0 <= ox < old.capacity.x_size and 0 <= oy < old.capacity.y_size:
+                    roof_corners, terrain = tile(old_data, old, ox, oy, True)
+                    old_main = tile(old_data, old, ox, oy, False)[0]
+                    shifted = tuple(max(-32768, min(32767, r + n - o))
+                                    for r, n, o in zip(roof_corners, main[(x, y)][0], old_main))
+                    desired[(x, y)] = (shifted, terrain)
+                    continue
+            terrain = RD_CLOSED_TERRAIN.get(name)
+            if terrain is None:
+                unknown.add(name)
+                continue
+            desired[(x, y)] = (main[(x, y)][0], terrain)
+    for name in sorted(unknown):
+        warnings.append(f"{name} uses the roof layer but has no known closed terrain: its tiles keep "
+                        "the main layer's terrain while it is closed.")
+    current = {(x, y): tile(data, parsed, x, y, True) for x in range(width) for y in range(height)}
+    if desired == current:
+        return data, warnings
+    out = data
+    pointers = {}
+    for _corners, terrain in desired.values():
+        if terrain not in pointers:
+            out, pointers[terrain] = add_pool_string(out, terrain)
+    parsed = read_map_bytes(out)
+    records = [corners(p) + (p.terrain_type_ptr,) for p in parsed.unique_panel_roof]
+    index_of = {r: k for k, r in reversed(list(enumerate(records)))}
+    grid = [list(column) for column in parsed.panel_index_roof]
+    for (x, y), (tile_corners, terrain) in desired.items():
+        if (tile_corners, terrain) == current[(x, y)]:
+            continue
+        record = tuple(tile_corners) + (pointers[terrain],)
+        if record not in index_of:
+            index_of[record] = len(records)
+            records.append(record)
+        grid[x][y] = index_of[record]
+    return write_panel_layer(out, "panelindexRoof", "uniquepanelRoof", grid, records), warnings
 
 
 def footprint_tiles(obj: MapObject) -> tuple[int, int]:

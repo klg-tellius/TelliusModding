@@ -195,7 +195,7 @@ class PortraitViewer(EditorPanel):
         self._save_record_button.pack(side="left", padx=(6, 0))
 
     def _build_rd_record_form(self, frame: ttk.Frame) -> None:
-        """Known FE10 face metadata; unknown halfwords remain preserved and read-only."""
+        """FE10 face record: the PoR controls plus the ending-card offset and the Library face."""
         self._fid_box = ttk.Combobox(frame, state="readonly", width=24)
         self._fid_box.grid(row=0, column=1, sticky="w")
         self._fid_box.bind("<<ComboboxSelected>>", lambda _e: self._show_record(self._fid_box.get()))
@@ -214,12 +214,31 @@ class PortraitViewer(EditorPanel):
                 var = self._record_vars[f"{key}{axis}"] = tk.IntVar()
                 ttk.Spinbox(frame, from_=-1, to=512, width=7, textvariable=var).grid(
                     row=row, column=1 + axis, sticky="w", padx=(0, 4))
-        ttk.Label(frame, text="Unknown fields").grid(row=7, column=0, sticky="w", padx=(0, 10), pady=2)
-        self._record_vars["extra"] = tk.StringVar()
-        ttk.Label(frame, textvariable=self._record_vars["extra"], style="Muted.TLabel").grid(
-            row=7, column=1, columnspan=3, sticky="w")
+        v = self._record_vars
+        v["eyes"], v["mouth_part"] = tk.BooleanVar(), tk.BooleanVar()
+        ttk.Checkbutton(frame, text="Has eyes", variable=v["eyes"]).grid(row=7, column=1, sticky="w")
+        ttk.Checkbutton(frame, text="Has mouth", variable=v["mouth_part"]).grid(row=7, column=2, columnspan=2,
+                                                                                sticky="w")
+        row = 7
+        for label, key, low, high, tip_text in (
+                ("Menu face texture", "mini_portrait", 0, 65535, "65535: none"),
+                ("Automatic mouth set", "default_mouth", 0, 255, "0 or 1"),
+                ("Depth", "depth", 0, 255, "higher is drawn behind the others"),
+                ("Lowered in menus (px)", "menu_offset", -128, 127, "in the unit item windows"),
+                ("Library face", "library_face", -1, 999, "picture in the glossary face sheet; -1 none")):
+            row += 1
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
+            v[key] = tk.IntVar()
+            ttk.Spinbox(frame, from_=low, to=high, width=7, textvariable=v[key]).grid(row=row, column=1, sticky="w")
+            ttk.Label(frame, text=tip_text, style="Muted.TLabel").grid(row=row, column=2, columnspan=3, sticky="w")
+        row += 1
+        ttk.Label(frame, text="Ending card offset").grid(row=row, column=0, sticky="w", padx=(0, 10), pady=2)
+        for axis in range(2):
+            v[f"ending_offset{axis}"] = tk.IntVar()
+            ttk.Spinbox(frame, from_=-512, to=512, width=7, textvariable=v[f"ending_offset{axis}"]).grid(
+                row=row, column=1 + axis, sticky="w", padx=(0, 4))
         bar = ttk.Frame(frame)
-        bar.grid(row=8, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        bar.grid(row=row + 1, column=0, columnspan=4, sticky="w", pady=(8, 0))
         self._apply_record_button = ttk.Button(bar, text="Preview", command=self._preview_record,
                                                state="disabled")
         self._apply_record_button.pack(side="left")
@@ -359,7 +378,12 @@ class PortraitViewer(EditorPanel):
             for key in ("eye_a", "eye_b", "mouth", "cut_in_origin"):
                 for axis in range(2):
                     v[f"{key}{axis}"].set(getattr(r, key)[axis])
-            v["extra"].set(", ".join(map(str, r.extra)))
+            v["eyes"].set(bool(r.flags & fe10_faces.FLAG_EYES))
+            v["mouth_part"].set(bool(r.flags & fe10_faces.FLAG_MOUTH))
+            for key in ("mini_portrait", "default_mouth", "depth", "menu_offset", "library_face"):
+                v[key].set(getattr(r, key))
+            for axis in range(2):
+                v[f"ending_offset{axis}"].set(r.ending_offset[axis])
             self._draw_composed(r)
             return
         state = "normal" if r else "disabled"
@@ -390,7 +414,13 @@ class PortraitViewer(EditorPanel):
                 raise ValueError("The name key is an MPID_ label.")
             points = {key: tuple(v[f"{key}{axis}"].get() for axis in range(2))
                       for key in ("eye_a", "eye_b", "mouth", "cut_in_origin")}
-            return replace(r, name_id=name_id, **points)
+            flags = (r.flags & ~3) | (fe10_faces.FLAG_EYES if v["eyes"].get() else 0) | (
+                fe10_faces.FLAG_MOUTH if v["mouth_part"].get() else 0)
+            return fe10_faces.with_fields(
+                r, name_id=name_id, flags=flags, mini_portrait=v["mini_portrait"].get(),
+                default_mouth=v["default_mouth"].get(), depth=v["depth"].get(),
+                menu_offset=v["menu_offset"].get(), library_face=v["library_face"].get(),
+                ending_offset=(v["ending_offset0"].get(), v["ending_offset1"].get()), **points)
         name_id = v["name_id"].get().strip()
         if not name_id.startswith("MPID_"):
             raise ValueError("The name key is an MPID_ label.")

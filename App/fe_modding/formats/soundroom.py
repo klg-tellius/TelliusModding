@@ -54,13 +54,22 @@ class SoundRoomEntry:
     name: str
     x: int = 0
     y: int = 0
-    #: FE10 extends each row with one opaque word.  It is preserved until
-    #: its runtime meaning is confirmed; FE9 rows use ``None``.
+    #: FE10 extends each row with one word: the high half is the picture's
+    #: scale in percent (``scale``; the loader 0x8026F630 and the slideshow
+    #: 0x8026D470 divide it by 100 into both rect scales), the low half has no
+    #: reader (0 in every row) and is kept.  FE9 rows use ``None``.
     extra_word: int | None = None
 
     @property
     def scale(self) -> int | None:
         return None if self.extra_word is None else (self.extra_word >> 16) & 0xFFFF
+
+    def set_scale(self, percent: int) -> None:
+        if self.extra_word is None:
+            raise SoundRoomError("Only Radiant Dawn pictures have a scale")
+        if not -0x8000 <= percent < 0x8000:
+            raise SoundRoomError("The scale must fit a signed 16-bit value")
+        self.extra_word = (percent & 0xFFFF) << 16 | (self.extra_word & 0xFFFF)
 
 
 @dataclass

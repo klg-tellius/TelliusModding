@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
+from collections import Counter
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Optional
@@ -201,6 +202,24 @@ class _SupportView:
         self.points = sf.rank_points(value, self._thresholds)
 
 
+class _ForgeExperienceView:
+    """FGPT: forge experience of weapon types 0-5 (raised 50 at a time by BMAddForgeLevel, max 4950)."""
+
+    def __init__(self, record: sf.SaveRecord):
+        self._record = record
+
+    def __getattr__(self, name: str) -> int:
+        if name.startswith("type") and name[4:].isdigit():
+            return self._record.forge_experience()[int(name[4:])]
+        raise AttributeError(name)
+
+    def __setattr__(self, name: str, value) -> None:
+        if name.startswith("type") and name[4:].isdigit():
+            self._record.set_forge_experience(int(name[4:]), int(value))
+        else:
+            super().__setattr__(name, value)
+
+
 class _TileTableView:
     """The live count of a file's tile records."""
 
@@ -380,6 +399,13 @@ class Fe10Saves:
         f.add("Chapter", state, "chapter")
         f.add("Phase (army)", state, "phase")
         f.add("Turn", state, "turn", "u16")
+        section_header(tab, "Forge experience", "per weapon type 0-5; BMAddForgeLevel adds 50, up to 4950").pack(
+            anchor="w", pady=(6, 0))
+        forge = self._fields_in(tab, 3)
+        forge.pack(anchor="w", pady=(4, 10))
+        levels = lambda: _ForgeExperienceView(self.record) if self._has("FGPT") else None  # noqa: E731
+        for i in range(sf.FORGE_TYPES):
+            forge.add(f"Weapon type {i}", levels, f"type{i}", "s16", width=8)
         start = ttk.Frame(tab)
         start.pack(anchor="w", pady=(6, 0))
         self._start_button = ttk.Button(start, text="Start a chapter from its opening…", command=self._start_chapter)
@@ -513,9 +539,12 @@ class Fe10Saves:
             records, count = self.record.tile_records()
         except ValueError:
             return
+        state = self.record.tactical_table_state()
         for i, r in enumerate(records[:max(count, 0)]):
+            path = state.rock_path(r)
+            shown = f"path {path}" if path is not None else " ".join(str(v) for v in r.values)
             tree.insert("", "end", iid=str(i), values=(i + 1, f"{r.x}, {r.y}", sf.TILE_TYPES.get(r.type, r.type),
-                                                      r.subtype, " ".join(str(v) for v in r.values)))
+                                                      r.subtype, shown))
         if count < len(records):
             tree.insert("", "end", iid=str(count), values=(count + 1, "", "(next free record)", "", ""),
                         tags=("muted",))
@@ -787,6 +816,16 @@ class Fe10Saves:
             resume = {2: "a base or the preparations", sf.RESUME_CHAPTER_END: "the end of the chapter before",
                       0x0B: "the chapter's opening event"}.get(record.resume_step, f"step {record.resume_step}")
             lines.append(f"Map {record.map_name or '(none)'} · resumes at {resume}")
+        if self._has("RELD"):
+            try:
+                carried = record.runtime_relations()
+            except ValueError:
+                carried = ()
+            if carried:
+                ranks = Counter(r.por_rank for r in carried)
+                lines.append(f"Supports carried over from Path of Radiance: {len(carried)} pairs ("
+                             + ", ".join(f"{ranks[k]} {k}" for k in ("A", "B", "C") if ranks[k])
+                             + "); each pair builds its support faster")
         self._summary.configure(text="\n".join(lines))
 
     def _fill_units(self) -> None:

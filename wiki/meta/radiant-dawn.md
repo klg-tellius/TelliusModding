@@ -164,7 +164,9 @@ source_path: "meta/radiant-dawn.md"
 
   A unit whose character has supports saves its one active partner (the partner's number in the save's character list, 0 for none) and one points byte per `RelianceData` partner. A saved pair points at each other, and the partner's points are the ones past a `RelianceParam` threshold: 51 or more is C, 101 B, 151 A. Points held exactly at 50, 100 or 150 wait for the base Support screen's rank-up, which adds one. Three bit sets, one per rank, record which support conversations the unit has seen. <span class="confidence confidence--confirmed">files</span>
 
-  `T  T` is the map's tile records, as on Path of Radiance: 128 records of a tile, a type, a subtype and four values, then the number of live records. A file saved on 4-7e holds eight range-overlay records (type 6) in a ring around one tile. <span class="confidence confidence--confirmed">files</span>
+  `T  T` is the map's tile records, as on Path of Radiance: 128 records of a tile, a type, a subtype and four values, then the number of live records. A file saved on 4-7e holds eight range-overlay records (type 6) in a ring around one tile. After the count come a 0x200-byte pool of rolling-rock paths and how much of it is used: the script command `SetRock` adds a type 10 record and appends the rock's path, a string of direction digits such as `22222222`, to the pool; the record's four values are where the path starts in the pool, low byte first. <span class="confidence confidence--confirmed">engine + files</span>
+
+  `FGPT` is six forge-experience counters, one per weapon type 0&ndash;5. Only the script command `BMAddForgeLevel` changes them (50 at a time, up to 4950); nothing else in the game reads them. `RELD` lists the support pairs carried over from a Path of Radiance clear save, each with the rank the pair reached there (1 C, 2 B, 3 A). The rank lowers the pair's support growth tier, so the pair builds its support faster. <span class="confidence confidence--confirmed">engine + files</span>
 
   The system record, shared by every file, is the RAM block at `0x80427820` as `0x80245888` writes it, ending at +0x3B4. Seven of its bit sets are kept in big-endian 32-bit words, so the game's bit *n* is bit *n* mod 32 of word *n* ÷ 32. The conversation bits are a byte array instead, lowest bit first. <span class="confidence confidence--confirmed">engine + files</span>
 
@@ -234,3 +236,4 @@ The European (`RFEP01`) and Japanese (`RFEJ01`) executables hold the same code a
 - [Wii disc banner](../formats/wii-banner.md): the channel title and animated banner the Wii Menu shows.
 - [Event Scripts (Radiant Dawn)](../formats/rd-event-scripts.md): the chapter scripts, their new instructions and triggers, and the flag table.
 - [Script Functions (Radiant Dawn)](../systems/rd-script-functions.md): every native function a script can call.
+- [Laguz Transformation (Radiant Dawn)](../systems/rd-laguz-transformation.md): the two linked classes, the 0–30 gauge and the ×2 on six stats.

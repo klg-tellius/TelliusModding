@@ -40,6 +40,25 @@ class Fe10PortraitTests(unittest.TestCase):
         return fe10_faces.FaceRecord(f"FID_{name}", f"FID_L_{name}", "MPID_SHARED", f"{name}.cms",
                                      (value, 2), (3, 4), (5, 6), (7, 8), (9, 10, 11, 12, 13, 14, 15, 16))
 
+    def test_named_record_fields(self):
+        record = fe10_faces.FaceRecord("FID_A", "FID_L_A", "MPID_A", "A.cms", (1, 2), (3, 4), (5, 6), (7, 8),
+                                       (7, -1, 0x012F, 4, 10, -12, 33, 0))
+        self.assertEqual(record.flags, 7)
+        self.assertEqual(record.mini_portrait, 0xFFFF)
+        self.assertEqual((record.default_mouth, record.depth), (1, 0x2F))
+        self.assertEqual(record.menu_offset, 4)
+        self.assertEqual(record.ending_offset, (10, -12))
+        self.assertEqual(record.library_face, 33)
+        edited = fe10_faces.with_fields(record, flags=fe10_faces.FLAG_MOUTH | fe10_faces.FLAG_LARGE,
+                                        mini_portrait=14, default_mouth=0, depth=200, menu_offset=-3,
+                                        ending_offset=(5, 6), library_face=-1, name_id="MPID_B")
+        self.assertEqual(edited.extra, (6, 14, 200, -3, 5, 6, -1, 0))
+        self.assertEqual(edited.name_id, "MPID_B")
+        data = fe10_faces.patch_face_record(self._table([record]), 0, edited)
+        self.assertEqual(fe10_faces.read_face_data(data)[0].extra, edited.extra)
+        with self.assertRaises(ValueError):
+            fe10_faces.with_fields(record, depth=256)
+
     def test_compose_uses_body_parts_and_cut_in(self):
         transparent = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
         cut_in = Image.new("RGBA", (4, 4), (1, 2, 3, 255))
