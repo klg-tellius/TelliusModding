@@ -85,6 +85,8 @@ While transformed, Strength, Magic, Skill, Speed, Defense and Resistance are dou
 
 The AI has its own instructions for the gauge: test the form, check whether the unit is ready to transform, read the gauge, and transform or revert. <span class="confidence confidence--confirmed">engine</span>
 
+The exact stat formula, the per-form class data and how to mod both forms are on [Laguz Transformation (Radiant Dawn)](./rd-laguz-transformation.md).
+
 ## Interactions and review boundary
 
 Both Laguz systems are reviewed without a blocking research gap. The complete executable caller census assigns gauge changes to post-action and damage paths, with no idle phase tick; scripted and automatic transforms converge on the same paired-class routine and endpoint gauge; saves preserve both class and raw gauge; all class-backed getters and the Demi Band exception are bounded; the innate weapon remains one persistent instance; and the existing map/full-battle fallback rules cover form presentation. Per-class values and animation assets are authored data rather than missing system behavior. No new primary article is needed.

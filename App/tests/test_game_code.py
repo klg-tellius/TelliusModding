@@ -336,6 +336,27 @@ class RetailCatalogTests(unittest.TestCase):
         self.assertEqual(len(hooks), len(keys))
         self.assertEqual(len(sites), len(keys))
 
+    def test_rd_transform_multiplier_changes_all_six_stat_getters(self):
+        tunable = CATALOG.entries["rd.laguz.transform_multiplier"]
+        hook, = tunable.requires
+        self.assertTrue(hook.internal)
+        self.assertEqual((tunable.default, tunable.minimum, tunable.maximum), (2, 1, 4))
+        sites = tuple(field.address for field in tunable.versions["RFEE01"])
+        self.assertEqual(sites, tuple(edit.address for edit in hook.versions["RFEE01"]))
+        self.assertEqual(len(set(sites)), 6)
+        for edit in hook.versions["RFEE01"]:
+            self.assertEqual(edit.original, bytes.fromhex("57DE083C"))   # rlwinm r30,r30,1,0,30
+        retail = Path(__file__).resolve().parents[2] / "research" / "rd" / "dols" / "RFEE01.dol"
+        if not retail.exists():
+            return
+        dol = Dol(retail.read_bytes())
+        session = Session(dol, versions.RADIANT_DAWN_VERSIONS["RFEE01"])
+        session.set_tunable(tunable, 1)
+        for site in sites:
+            self.assertEqual(dol.u32(site), ppc.mulli(30, 30, 1))
+        session.set_tunable(tunable, 3)
+        self.assertEqual(dol.u32(sites[-1]), ppc.mulli(30, 30, 3))
+
     def test_rd_growth_controls_cover_roll_fallback_and_bexp_target(self):
         hook = CATALOG.entries["rd.growth.random_gain.hook"]
         self.assertTrue(hook.internal)

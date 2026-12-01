@@ -1008,6 +1008,21 @@ def _load_model_set(label: str, container_path: Path, pending: dict[Path, bytes]
 
 
 _is_battle_container = animation_catalog.is_battle_container
+
+
+def container_game(container_path: Path) -> str:
+    """``fe9`` or ``fe10`` for a model or map container
+    (``<files>/<ymu|zu|zmap>/<set>/<file>``), by the disc's main data file;
+    an FE10-style battle ``pack.cmp`` when that file is not found, else
+    ``fe9``."""
+    path = animation_catalog._path(container_path)
+    try:
+        game = animation_catalog.disc_game(path.parent.parent.parent)
+    except OSError:
+        game = ""
+    if game:
+        return game
+    return "fe10" if _is_battle_container(path) and path.suffix.lower() == ".cmp" else "fe9"
 _is_uncompressed_pack = animation_catalog.is_uncompressed_pack
 _unpack = animation_catalog.unpack
 _pack = animation_catalog.pack_container
@@ -1934,10 +1949,11 @@ def replace_map_terrain_with_glb(
     files[f"{name}.gs"] = gs_file.write_gs(build.gs)
     # Images no model uses any more (the replaced terrain's) are dropped.
     map_props.compact_texpack(files)
-    if len(files[texpack]) > gs_stats.MAP_TEXPACK_LIMIT:
+    texpack_limit = gs_stats.texpack_limit(container_game(container_path))
+    if len(files[texpack]) > texpack_limit:
         warnings.append(
             f"texpack.tpl grows to {len(files[texpack]):,} bytes, above every vanilla map "
-            f"({gs_stats.MAP_TEXPACK_LIMIT:,}); the game has not been seen loading that much."
+            f"({texpack_limit:,}); the game has not been seen loading that much."
         )
 
     terrain = next(o for o in map_data.build_desc if o.filename == name)
@@ -2595,14 +2611,16 @@ def _map_weapon_bones(bones: list[skeleton.Bone], named: list[tuple[str, str, st
 
 def map_triangle_budget(container_path: Path) -> int:
     """The triangle count to suggest when a map model is reduced: the
-    current body's, or 500 (about a vanilla class's) when it is missing or
-    above the largest vanilla map model (``gs_stats.MAP_BODY_LIMITS``)."""
+    current body's, or 500 (about a vanilla class's in either game) when it
+    is missing or above the game's largest vanilla map model
+    (``gs_stats.reference_limits``)."""
     try:
         files, _other = _set_contents(container_path)
         current = max(gs_stats.model_stats(d).triangles for n, d in files.items() if Path(n).suffix.lower() == ".gs")
     except Exception:  # noqa: BLE001
         return 500
-    return current if current <= gs_stats.MAP_BODY_LIMITS["triangles"] else 500
+    limit = gs_stats.reference_limits("map", container_game(container_path))["triangles"]
+    return current if current <= limit else 500
 
 
 def map_locked_joints(container_path: Path) -> set[str]:
@@ -2797,7 +2815,8 @@ def check_rig(container_path: Path, reference_container: Path | None = None,
             reference = skeleton.read_skeleton_file(ref_g).bones
         except Exception:  # noqa: BLE001 - no usable reference: checked on its own
             reference = None
-    return rig_tools.rig_check(bones, animations, battle=battle, body_gs=gs, reference_bones=reference)
+    return rig_tools.rig_check(bones, animations, battle=battle, body_gs=gs, reference_bones=reference,
+                               game=container_game(container_path))
 
 
 def export_rig_kit(container_path: Path, target: Path) -> list[Path]:
@@ -3479,17 +3498,19 @@ class _MapReduceDialog(tk.Toplevel):
     (``mesh_reduce``). ``result``: a triangle count, ``0`` to keep the mesh
     as it is, ``None`` to cancel the import."""
 
-    def __init__(self, parent, label: str, triangles: int, suggested: int) -> None:
+    def __init__(self, parent, label: str, triangles: int, suggested: int, game: str = "fe9") -> None:
         super().__init__(parent)
         self.title("Map model size")
         self.transient(parent)
         self.result: int | None = None
         body = ttk.Frame(self, padding=10)
         body.pack(fill="both", expand=True)
-        limit = gs_stats.MAP_BODY_LIMITS["triangles"]
+        limit = gs_stats.reference_limits("map", game)["triangles"]
+        median = gs_stats.map_median_triangles(game)
         ttk.Label(
             body,
-            text=f"The model has {triangles:,} triangles; vanilla map models have 444 (median) and at most {limit:,}.\n"
+            text=f"The model has {triangles:,} triangles; vanilla map models have {median:,} (median) and at most "
+            f"{limit:,}.\n"
             f"A reduced copy for {label} keeps the texture charts, the skin and the weapon meshes, and is\n"
             "saved next to the model.",
             justify="left",
@@ -4385,16 +4406,17 @@ def import_review_rows(
 ) -> tuple[list[tuple[str, str, str, str, bool]], list[str]]:
     """The review table of an import: rows ``(file, figure, current, new,
     over)``, where ``over`` flags a figure above every vanilla model of the
-    set's kind (``gs_stats.MAP_BODY_LIMITS`` for ``ymu/``,
-    ``BATTLE_BODY_LIMITS`` for ``zu/``), plus a note for each flagged
-    figure."""
+    set's kind on the set's disc (``gs_stats.reference_limits``: ``map`` for
+    ``ymu/``, ``battle`` for ``zu/``, ``terrain`` for ``zmap/``), plus a note
+    for each flagged figure."""
     rows: list[tuple[str, str, str, str, bool]] = []
     notes: list[str] = []
-    limits, kind = {
-        "ymu": (gs_stats.MAP_BODY_LIMITS, "map model"),
-        "zu": (gs_stats.BATTLE_BODY_LIMITS, "battle model"),
-        "zmap": (gs_stats.MAP_TERRAIN_LIMITS, "map terrain"),
+    limit_kind, kind = {
+        "ymu": ("map", "map model"),
+        "zu": ("battle", "battle model"),
+        "zmap": ("terrain", "map terrain"),
     }.get(label.split("/", 1)[0], (None, ""))
+    limits = gs_stats.reference_limits(limit_kind, container_game(container_path)) if limit_kind else None
     for name, (old, new) in _set_files(container_path, pending).items():
         old_figures = _file_figures(name, old) if old is not None else {}
         new_figures = _file_figures(name, new) if new is not None else {}
@@ -6946,9 +6968,10 @@ class ModelViewer(EditorPanel):
     def _ask_map_reduction(self, label: str, path: Path, triangles: int) -> int | None:
         """A triangle budget for a map model larger than the vanilla ones
         (``0``: keep the mesh; ``None``: cancel)."""
-        if triangles <= gs_stats.MAP_BODY_LIMITS["triangles"]:
+        game = container_game(path)
+        if triangles <= gs_stats.reference_limits("map", game)["triangles"]:
             return 0
-        dialog = _MapReduceDialog(self, label, triangles, map_triangle_budget(path))
+        dialog = _MapReduceDialog(self, label, triangles, map_triangle_budget(path), game)
         self.wait_window(dialog)
         return dialog.result
 

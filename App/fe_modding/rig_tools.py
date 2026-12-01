@@ -554,10 +554,12 @@ def rig_check(
     battle: bool,
     body_gs: Optional[bytes] = None,
     reference_bones: Optional[list[skeleton.Bone]] = None,
+    game: str = "fe9",
 ) -> list[Finding]:
     """What the set's skeleton lacks or overdoes (see the module
     docstring). ``animations`` are ``(file, .ga bytes)``; ``reference_bones``
-    the vanilla set's skeleton when there is one."""
+    the vanilla set's skeleton when there is one; ``game`` (``fe9``/``fe10``)
+    picks the disc whose largest models the bone counts are compared with."""
     findings: list[Finding] = []
     names = [b.name for b in bones]
     have = set(names)
@@ -591,7 +593,7 @@ def rig_check(
         if len(bones) != len(reference_bones):
             findings.append(Finding("ok" if len(bones) <= len(reference_bones) else "warning",
                                     f"{len(bones)} bones (the vanilla set has {len(reference_bones)})."))
-    limits = gs_stats.BATTLE_BODY_LIMITS if battle else gs_stats.MAP_BODY_LIMITS
+    limits = gs_stats.reference_limits("battle" if battle else "map", game)
     if len(bones) > limits["bones_used"] and reference_bones is None:
         findings.append(Finding("warning", f"{len(bones)} bones: more than any {'battle' if battle else 'map'} model "
                                 f"of the disc ({limits['bones_used']}). Untested, not a known limit."))

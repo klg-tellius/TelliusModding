@@ -171,7 +171,9 @@ def has_blade_markers(cmp_bytes: bytes) -> bool:
 
 
 def wave_model_problem(text: str, files_root) -> str | None:
-    """Why this table's wave blade would flash magenta at the end of its fights, or None."""
+    """Why this table's wave blade sits on a model without the blade markers, or None. One Dolphin run
+    (2026-11-24) ended such a fight with a magenta screen; four later runs of the same build drew it cleanly
+    (in-game checks E1c, 2026-12-01), so the warning is a caution, not a known failure."""
     try:
         table = read_weapon(text)
     except WeaponError:
@@ -187,5 +189,5 @@ def wave_model_problem(text: str, files_root) -> str | None:
     except Exception:  # noqa: BLE001 - an unreadable model is reported elsewhere
         return None
     return (f"{pack.parent.name}/{pack.name} has no blade markers (hidden quads at the base and tip of the "
-            f"blade): a wave blade on it ends its fights with a magenta screen. Use a model that has them, such as the Steel or "
-            f"Sonic Sword's.")
+            f"blade), which every retail wave blade's model has: a wave blade on it once ended a fight with a magenta screen in "
+            f"testing. A model that has them, such as the Steel or Sonic Sword's, is the safe choice.")
