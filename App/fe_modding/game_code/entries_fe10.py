@@ -828,6 +828,72 @@ _RD_PHASE_HOOK = CATALOG.add(Patch(
      + (Edit(_RD_PHASE_ROUTINE, bytes(len(_rd_phase_code)), _rd_phase_code,
              wild=tuple((8 * army + 3, 1) for army in range(len(_RD_PHASE_ARMIES)))),)},
     internal=True))
+
+# A phase given to the player runs E_BMapPlph, which already plays the current phase's army: its next-unit
+# search (0x80067880), cursor hint (0x80044FEC) and unit selection follow the phase, and in Dolphin
+# (2026-12-01, checks PH1r/PH3r) retail selected, moved and finished a bandit in an enemy phase given to the
+# player and would not move Micaiah. Only the hover category (0x80052890, written to 0x803CB464) assumes
+# army 0: 3 for a blue unit, 5/6 for army 1, 8 for army 2, 7 for army 3. It picks the button guide ("2 Move"
+# for 3, "2 Range: On" for 5/6), so retail showed "Range: On" over the bandit it moves and "Move" over
+# Micaiah. The hook at 0x800529CC (`lwz r3,0xF4(r3)`, then `lbz r0,8(r3)` = the unit's army) gives
+# category 3 to a unit of the current phase's army (0x803CAB49) and army 1's case to a blue unit outside
+# the player phase.
+# start_ai_phase_process_if_required (0x80043078) starts, in its usual branch, the player-side AI
+# pass (0x801657DC, mode 8: table 1 for armies 0 and 3, 0x8016D0B0) in the player phase whatever its
+# controller, and in the partner phase (3) the full AI (0x80165764, mode 1) or mode 8 from the
+# chapter's partner setting (0x80062A9C +4). With the player phase on Computer, 0x80043104 now
+# starts the full AI (as for the enemy at 0x8004314C): in Dolphin (PH2r) blue units given attack
+# orders moved, where retail started no AI. With the partner phase on Player, 0x80043110 starts
+# mode 8, as the player phase does, so the computer doesn't play the partner units the player left
+# (not seen in game: the Prologue has no partner army). The defaults (1, 2, 2, 2) keep retail's
+# choices. The map-mode-2 branch (0x80043158) is left alone.
+_RD_CATEGORY_SITE = 0x800529CC
+_RD_DISPATCH_PLAYER = 0x80043104   # `mr r3,r31` before `bl 0x801657DC` (player phase)
+_RD_DISPATCH_PARTNER = 0x80043110  # `cmpwi r30,0` (partner phase)
+_RD_CONTROLS_CAVE = CAVE_ADDRESS + 0x1040
+_RD_BMAP_STATE = 0x803CAB38
+
+
+def _rd_controls_edits() -> tuple[Edit, ...]:
+    category_cave = _RD_CONTROLS_CAVE
+    player_cave = category_cave + 0x40
+    partner_cave = player_cave + 0x20
+    end = partner_cave + 0x18
+    assert in_cave(_RD_CONTROLS_CAVE, end - _RD_CONTROLS_CAVE) and end <= CAVE_ADDRESS + 0x1100
+    current = _RD_BMAP_STATE + 0x11
+    category = ppc.assemble(category_cave, [
+        ppc.lwz(3, 0xF4, 3), ppc.lbz(0, 8, 3),
+        ppc.lis(12, ppc.sext16(((current + 0x8000) >> 16) & 0xFFFF)), ppc.lbz(12, ppc.sext16(current & 0xFFFF), 12),
+        ppc.cmplw(0, 12), ("ne", "other"),
+        ppc.cmplwi(0, 0), ("eq", "retail"),
+        ("b", 0x800529FC),             # category 3: the unit acts
+        "other", ppc.cmplwi(0, 0), ("ne", "retail"),
+        ("b", 0x80052A10),             # a blue unit outside the player phase: army 1's case
+        "retail", ("b", 0x800529D4)])
+    player = ppc.assemble(player_cave, [
+        ppc.lbz(0, 0x14, 29), ppc.cmplwi(0, 2), ("ne", "mode8"),
+        ("b", 0x8004314C),             # mr r3,r31 ; bl 0x80165764 (full AI)
+        "mode8", ("b", 0x80043130)])   # mr r3,r31 ; bl 0x801657DC (retail's player-phase pass)
+    partner = ppc.assemble(partner_cave, [
+        ppc.lbz(0, 0x17, 29), ppc.cmplwi(0, 1), ("ne", "retail"),
+        ("b", 0x80043130),
+        "retail", ppc.cmpwi(30, 0), ("b", _RD_DISPATCH_PARTNER + 4)])
+    return (
+        Edit(_RD_CATEGORY_SITE, _raw("806300F4"), _word(ppc.b(_RD_CATEGORY_SITE, category_cave))),
+        Edit(_RD_DISPATCH_PLAYER, _raw("7FE3FB78"), _word(ppc.b(_RD_DISPATCH_PLAYER, player_cave))),
+        Edit(_RD_DISPATCH_PARTNER, _raw("2C1E0000"), _word(ppc.b(_RD_DISPATCH_PARTNER, partner_cave))),
+        Edit(category_cave, bytes(4 * len(category)), b"".join(_word(w) for w in category)),
+        Edit(player_cave, bytes(4 * len(player)), b"".join(_word(w) for w in player)),
+        Edit(partner_cave, bytes(4 * len(partner)), b"".join(_word(w) for w in partner)),
+    )
+
+
+_RD_PHASE_CONTROLS = CATALOG.add(Patch(
+    "rd.phases.controller.player_controls", G_RD_PHASES, "Player controls follow the army of the phase",
+    "In a phase given to the player, the button guide matches the army that acts; a player phase "
+    "given to the computer is played by the full AI; the partner units left after a partner phase "
+    "the player played are not played by the computer.",
+    {RFEE01: _rd_controls_edits()}, internal=True))
 for _index, (_army, _default) in enumerate(zip(_RD_PHASE_ARMIES, _RD_PHASE_DEFAULTS)):
     CATALOG.add(Tunable(
         f"rd.phases.{_army}", G_RD_PHASES, f"{_army.capitalize()} phase",
@@ -835,7 +901,7 @@ for _index, (_army, _default) in enumerate(zip(_RD_PHASE_ARMIES, _RD_PHASE_DEFAU
         "nobody (the phase is skipped). A save keeps the setting it was made with.",
         default=_default, minimum=0, maximum=2,
         versions={RFEE01: (Field(_RD_PHASE_ROUTINE + 8 * _index + 3, "u8"),)},
-        requires=(_RD_PHASE_HOOK,), choices=_RD_PHASE_CHOICES))
+        requires=(_RD_PHASE_HOOK, _RD_PHASE_CONTROLS), choices=_RD_PHASE_CHOICES))
 
 
 # -- Animation -------------------------------------------------------------------------------------
