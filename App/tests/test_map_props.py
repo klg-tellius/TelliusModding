@@ -379,3 +379,49 @@ class RoofTerrainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.environ.get("FE10_EXTRACTED_FILES"), "set FE10_EXTRACTED_FILES to an extracted RFEE01 files/ directory")
+class DiscRdRoofTerrainTests(unittest.TestCase):
+    """Radiant Dawn: every house, door, tent... keeps its own closed terrain in the roof layer."""
+
+    def setUp(self):
+        path = Path(os.environ["FE10_EXTRACTED_FILES"]) / "zmap" / "bmap0101" / "map.cmp"
+        _entries, self.files = map_props.read_map_container(path)
+        self.vanilla = self.files["map.bin"]
+
+    def _tile(self, x, y, roof=True):
+        data = self.files["map.bin"]
+        parsed = map_file.read_map_bytes(data)
+        panel = (parsed.unique_panel_roof[parsed.panel_index_roof[x][y]] if roof
+                 else parsed.unique_panel[parsed.panel_index[x][y]])
+        return map_file.pointer_string(data, panel.terrain_type_ptr)
+
+    def test_vanilla_maps_come_back_unchanged(self):
+        root = Path(os.environ["FE10_EXTRACTED_FILES"])
+        for path in sorted((root / "zmap").glob("*/map.cmp")):
+            _entries, files = map_props.read_map_container(path)
+            with self.subTest(map=path.parent.name):
+                self.assertEqual(map_file.sync_door_terrain(files["map.bin"])[0], files["map.bin"])
+
+    def test_a_moved_house_takes_its_closed_terrain_along(self):
+        # instance 203: house_day01 on (15, 26), footprint 15..17 x 26..27, 民家 in the roof layer
+        self.assertEqual({self._tile(x, y) for x in range(15, 18) for y in (26, 27)}, {"民家"})
+        self.assertEqual({self._tile(x, y, roof=False) for x in range(15, 18) for y in (26, 27)}, {"石畳"})
+        self.assertEqual({self._tile(x, y) for x in range(15, 18) for y in (28, 29)}, {"石畳"})
+        map_props.move_instance(self.files, 203, 15, 28)
+        self.assertEqual({self._tile(x, y) for x in range(15, 18) for y in (28, 29)}, {"民家"})
+        self.assertEqual({self._tile(x, y) for x in range(15, 18) for y in (26, 27)}, {"石畳"})
+        map_props.move_instance(self.files, 203, 15, 26)
+        self.assertEqual(self.files["map.bin"], self.vanilla)
+
+    def test_a_removed_house_gives_its_tiles_the_main_layer_and_a_placed_one_gets_house_terrain(self):
+        map_props.remove_instance(self.files, 203)
+        for x, y in ((15, 26), (17, 27)):
+            self.assertEqual(self._tile(x, y), self._tile(x, y, roof=False))
+        self.assertEqual(self._tile(2, 15), "民家")          # instance 202, now unchanged at index 202
+        index = map_props.place_prop(self.files, "house_day01", 15, 26)
+        parsed = map_file.read_map_bytes(self.files["map.bin"])
+        inst = parsed.build_inst[index]
+        self.assertEqual({self._tile(x, y) for x, y in map_file.clipped_footprint(parsed, inst)}, {"民家"})
+        self.assertEqual(map_file.door_warnings(parsed), [])

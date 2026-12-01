@@ -158,3 +158,55 @@ def _checks():
 
 
 CHECKS = _checks()
+
+
+# -- RT1r: a moved house keeps its closed terrain (map_file.sync_rd_roof_terrain) ---------------------------------
+# Instance 203 (house_day01, 3x2 on 15..17 x 26..27, 民家 only through the roof layer) moves two rows down onto
+# 石畳. Both runs move it; only the edited run lets the sync carry its roof records along. Oracle: RFEE01's terrain
+# table (map_init_terrain, 0x803ED8A5 + y * 64 + x) at the new tiles against a vanilla house tile, (2, 15).
+TERRAIN_TABLE = 0x803ED8A5
+HOUSE, HOUSE_TO = 203, (15, 28)
+HOUSE_TILES_NEW = [(x, y) for x in range(15, 18) for y in (28, 29)]
+HOUSE_TILES_OLD = [(x, y) for x in range(15, 18) for y in (26, 27)]
+
+
+def house_fixture(sync: bool):
+    def edit(data, _parsed):
+        from fe_modding import map_props
+        files = {"map.bin": data}
+        if sync:
+            map_props.move_instance(files, HOUSE, *HOUSE_TO)
+        else:
+            original, map_props.sync_doors = map_props.sync_doors, lambda *args, **kwargs: []
+            try:
+                map_props.move_instance(files, HOUSE, *HOUSE_TO)
+            finally:
+                map_props.sync_doors = original
+        return files["map.bin"]
+
+    def fixture(ctx):
+        _edit_map_bin(ctx, edit)
+    return fixture
+
+
+def play_house_terrain(driver, facts):
+    driver.to_player_phase(8)
+    ram = driver.ram
+
+    def terrain(tiles):
+        return [ram.u8(TERRAIN_TABLE + y * 64 + x) for x, y in tiles]
+    return {"house": terrain([(2, 15)])[0], "new": terrain(HOUSE_TILES_NEW), "old": terrain(HOUSE_TILES_OLD),
+            "shot": str(driver.snap("map"))}
+
+
+def judge_house_terrain(mod, retail, facts):
+    ok = (set(mod["new"]) == {mod["house"]} and mod["house"] not in retail["new"]
+          and mod["house"] not in mod["old"])
+    return ok, (f"terrain at the moved house's tiles (vanilla house tile = {mod['house']}): {retail['new']} without "
+                f"the sync, {mod['new']} with it; its old tiles {retail['old']} / {mod['old']}")
+
+
+CHECKS.append(Check("RT1r", "rd", "A moved house keeps its closed terrain (roof layer)",
+                    ["RD door/roof terrain sync (map_file.sync_rd_roof_terrain)"],
+                    play=play_house_terrain, judge=judge_house_terrain,
+                    setup=lambda ctx: house_fixture(ctx.mod)(ctx), start=Jump("0101")))
