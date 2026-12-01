@@ -83,6 +83,32 @@ def _emitter(data: bytes, emitter_index: int) -> animation.ParticleEmitterLayout
         raise ParticleEditError("Emitter index is out of range.") from exc
 
 
+def size_source(data: bytes, emitter_index: int) -> str:
+    """Which fields set this emitter's particle size, in words for the editor.
+
+    Checked in Dolphin on Radiant Dawn's Light (in-game checks VX1r/VX1s, 2026-12-01): its billboard
+    emitter's stages carry scale S and scale T curves, and four times the initial S/T changed nothing
+    on screen, while four times the curves gave 3.3 times the drawn area."""
+    emitter = _emitter(data, emitter_index)
+    mode = emitter.draw_flags & 7
+    if mode == 1:
+        return "Size: the mode 1 scale."
+    if mode == 2:
+        return "Size: the mode 2 scale (a line particle); the initial S/T scale is not used."
+    channels = set()
+    for index in range(emitter.curve_count):
+        channels.add(animation.read_particle_curve(data, emitter, index).channel)
+    if {8, 9} <= channels:
+        return ("Size: the scale S and scale T curves of the stages, which replace the initial S/T scale "
+                "every frame; edit the curves (or their scale shift) to resize these particles.")
+    if channels & {8, 9}:
+        which = "S" if 8 in channels else "T"
+        return f"Size: the scale {which} curve replaces the initial scale {which}; the other axis uses the initial value."
+    if 3 in channels:
+        return "Size: the initial S/T scale times the stages' common scale curve."
+    return "Size: the initial S/T scale."
+
+
 def edit_emitter(data: bytes, emitter_index: int, **values: int) -> bytes:
     emitter = _emitter(data, emitter_index)
     out = bytearray(data)

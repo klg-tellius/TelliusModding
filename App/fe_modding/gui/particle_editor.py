@@ -258,7 +258,8 @@ class ParticleEditor(tk.Toplevel):
         if kind == "Emitter":
             help_text = ("The +0C control has no confirmed meaning. Draw flags: low 3 bits choose "
                          "the draw path; 0x0800 visibility gate, 0x1000 additive blend, "
-                         "0x2000 subtractive blend, 0x4000 no depth test, 0x8000 alternate TEV order.")
+                         "0x2000 subtractive blend, 0x4000 no depth test, 0x8000 alternate TEV order. "
+                         + edits.size_source(self._data, eidx))
         elif kind == "Curve":
             help_text = "Channels 0–2: velocity XYZ; 3: common scale; 4: alpha; 5–7: RGB; 8–9: scale S/T; 10: rotation Z."
         elif kind == "Key":
