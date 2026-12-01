@@ -1,7 +1,8 @@
 """Reduce a glTF model's triangle count before it becomes a map model.
 
 Vanilla map bodies (``ymu/<class>/body.gs``) have a median of 444
-triangles and at most 853 (``gs_stats.MAP_BODY_LIMITS``). Models made for
+triangles and at most 853 in Path of Radiance, 502 and at most 1,280 in
+Radiant Dawn (``gs_stats.reference_limits``). Models made for
 other games or for PC run to thousands. :func:`reduce_glb` brings each mesh
 down to a triangle budget and returns a new ``.glb`` with everything else
 (skeleton, skin, animations, materials, textures) unchanged.

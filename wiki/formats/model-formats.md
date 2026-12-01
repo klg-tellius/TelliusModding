@@ -8,7 +8,7 @@ article_type: "format-reference"
 tags: ["Graphics","3D","Animation"]
 aliases: ["tellius_archive.html#/model-formats"]
 status: "published"
-last_reviewed: "2026-10-13"
+last_reviewed: "2026-12-01"
 sources: ["tellius-archive-research"]
 cms_collection: "formats"
 source_path: "formats/model-formats.md"
@@ -25,8 +25,8 @@ Character and object models — `zbg/`'s 3D battle scenery, units' map models un
 
 <div class="table-wrap">
 <table><thead><tr><th>Folder</th><th>Model</th><th>Contents</th></tr></thead><tbody>
-    <tr><td><code>ymu/&lt;class&gt;/</code></td><td>Map model, also used for combat on the map (at most 853 visible triangles)</td><td>An <a class="wl" href="../lz10/">LZ10-compressed</a> <code>pack.cmp</code> with <code>skeleton.g</code>, <code>body.gs</code>, the idle and move animations and one texture; the map-combat animations and more texture variants (one 128×128 image each) are loose files next to it</td></tr>
-    <tr><td><code>zu/&lt;code&gt;/</code></td><td>Battle model (up to 8,840 visible triangles)</td><td>One uncompressed pack per weapon type (<code>fig1_ax.pak</code>, <code>fig1_ha.pak</code>, <code>fig1_no.pak</code>...), each holding the same mesh and skeleton plus that weapon's battle animations (attacks, criticals, dodge, damage, death...); loose texture files (two 256×256 images each), one per character or army variant</td></tr>
+    <tr><td><code>ymu/&lt;class&gt;/</code></td><td>Map model, also used for combat on the map (at most 853 visible triangles; 1,280 in Radiant Dawn)</td><td>An <a class="wl" href="../lz10/">LZ10-compressed</a> <code>pack.cmp</code> with <code>skeleton.g</code>, <code>body.gs</code>, the idle and move animations and one texture; the map-combat animations and more texture variants (one 128×128 image each) are loose files next to it</td></tr>
+    <tr><td><code>zu/&lt;code&gt;/</code></td><td>Battle model (up to 8,840 visible triangles; 15,122 in Radiant Dawn)</td><td>One uncompressed pack per weapon type (<code>fig1_ax.pak</code>, <code>fig1_ha.pak</code>, <code>fig1_no.pak</code>...), each holding the same mesh and skeleton plus that weapon's battle animations (attacks, criticals, dodge, damage, death...); loose texture files (two 256×256 images each), one per character or army variant</td></tr>
   </tbody></table>
 </div>
 
