@@ -5,7 +5,7 @@ affect editing or simulation; historical phase plans are not status documents. A
 file only after its meaning is documented, the implementation is updated, and the relevant tests
 pass. Last reconciled: 2026-10-31.
 
-## Status on 2026-11-18 (release 1.0)
+## Status on 2026-11-18 (release 1.0), updated 2026-12-01
 
 The priority tables below are the queue as it stood on 2026-10-31; the dated sections after them record
 what was done since. Where they disagree, the dated sections are right. Closed since the tables were
@@ -14,6 +14,9 @@ written:
 | Item | Now |
 |---|---|
 | TEXT-01 | Closed: the European single-byte table is `fe10_message.EU_TABLE` (2026-11-15) |
+| SAVE-02 | Closed: a flag set (S8) and a flag cleared (S9) both survive the game's own save (2026-11-18) |
+| SAVE-03 | Closed: an edited forged weapon (name, the four steps, colour) loads and survives the game's own save (in-game check S11, 2026-12-01) |
+| SAVE-05 | Convoy (S2) and Start a chapter from its opening, which uses `move_to_chapter` (S3), checked in game; the chapter, phase and turn fields alone are not: they only matter in a mid-map (checkpoint) save, and none is on this machine |
 | SAVE-08, SAVE-09 | Closed: the European and Japanese saves are read and were loaded in game (2026-11-16) |
 | GFX-01 | Classified: particle emitter +0x0C has no reader in RFEE01 (no-reader) |
 | GFX-02 | Classified: `.gs` texture +2/+3 named, texture +6 and flag bits 0x2/0x4/0x8 have no reader |
