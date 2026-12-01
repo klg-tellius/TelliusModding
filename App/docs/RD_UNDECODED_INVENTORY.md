@@ -14,6 +14,7 @@ written:
 | Item | Now |
 |---|---|
 | TEXT-01 | Closed: the European single-byte table is `fe10_message.EU_TABLE` (2026-11-15) |
+| MAP-01 | `mapshader`: every version-1 field reaches the map object where the renderer reads it (+0x54..+0x69, the two hundredths as floats), checked in RAM in game (MS3, 2026-12-01). What each control looks like is still from the code: the per-field screenshots (MS_*) can't show it on 1-1, whose river is beyond the camera's reach, and the tint pass is off on every retail map. The version-2 per-object colour is unchecked |
 | SAVE-02 | Closed: a flag set (S8) and a flag cleared (S9) both survive the game's own save (2026-11-18) |
 | SAVE-03 | Closed: an edited forged weapon (name, the four steps, colour) loads and survives the game's own save (in-game check S11, 2026-12-01) |
 | SAVE-05 | Convoy (S2) and Start a chapter from its opening, which uses `move_to_chapter` (S3), checked in game; the chapter, phase and turn fields alone are not: they only matter in a mid-map (checkpoint) save, and none is on this machine |
