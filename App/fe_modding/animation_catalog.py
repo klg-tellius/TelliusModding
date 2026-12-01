@@ -490,8 +490,9 @@ def character_sets(files_root: Path) -> list[tuple[str, Path]]:
 
 
 def disc_game(files_root: Path) -> str:
-    """``fe9`` or ``fe10`` for a disc's ``files`` folder (by its main data file), ``""`` if neither."""
-    files_root = Path(files_root)
+    """``fe9`` or ``fe10`` for a disc's ``files`` folder (by its main data file), ``""`` if neither.
+    A project :class:`GamePath` is looked up through its layers."""
+    files_root = _path(files_root)
     if (files_root / "FE10Data.cms").is_file() or (files_root / "FE10Anim.cms").is_file():
         return "fe10"
     if (files_root / "FE8Data.bin").is_file() or (files_root / "zdbx.cmp").is_file():

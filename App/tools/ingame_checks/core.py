@@ -144,6 +144,7 @@ def build_variant(check: Check, variant: str, works: dict) -> dict:
         target = patch / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(work.extracted / rel, target)
+        target.chmod(0o666)     # a vanilla-store work tree is read-only; the copy must stay deletable
     cards = {}
     if check.card is not None:
         cards = check.card(ctx, variant)

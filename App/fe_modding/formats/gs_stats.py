@@ -3,10 +3,11 @@
 :func:`model_stats` counts what the engine has to hold and draw (vertices,
 triangles, shapes by skinning type, bones, materials) and states the
 fixed-point precision of the stored data. The 3D Models import review
-shows them next to the model being replaced. :data:`MAP_BODY_LIMITS` and
-:data:`BATTLE_BODY_LIMITS` give the largest figures among the disc's map
-models (``ymu/``) and battle models (``zu/``): sizes the game is known to
-handle. No engine limit is known.
+shows them next to the model being replaced. :func:`reference_limits`
+gives the largest figures among a disc's map models (``ymu/``), battle
+models (``zu/``) and chapter terrains (``zmap/``), for Path of Radiance
+(``MAP_BODY_LIMITS``...) or Radiant Dawn (``RD_MAP_BODY_LIMITS``...): sizes
+the game is known to handle. No engine limit is known.
 """
 
 from __future__ import annotations
@@ -133,3 +134,72 @@ BATTLE_BODY_LIMITS = {
     "bones_used": 113,
     "blended_vertices": 5800,
 }
+
+#: The median visible triangles of a map body, by game (``fe9``/``fe10``).
+MAP_BODY_MEDIAN_TRIANGLES = {"fe9": 444, "fe10": 502}
+
+#: The largest figures among the 246 map models (``ymu/<set>/body.gs``) of
+#: the US Radiant Dawn disc: ``sanaki_sigrun2`` (Sanaki riding with Sigrun)
+#: for size, ``mika_rafi`` for bones. None has blended vertices.
+RD_MAP_BODY_LIMITS = {
+    "file_size": 27856,
+    "positions": 809,
+    "triangles": 1280,
+    "bones_used": 66,
+    "blended_vertices": 0,
+}
+
+#: The largest figures among the 95 Radiant Dawn chapter terrains (the maps
+#: with a ground model marked as terrain): ``bmap0312`` for triangles and
+#: positions, ``bmap0315`` for size. The largest ``texpack.tpl`` is
+#: ``lmap12``'s.
+RD_MAP_TERRAIN_LIMITS = {
+    "file_size": 544908,
+    "positions": 15617,
+    "triangles": 30837,
+    "bones_used": 1,
+    "blended_vertices": 0,
+}
+RD_MAP_TEXPACK_LIMIT = 1691424
+
+#: The largest figures among the 257 Radiant Dawn battle models
+#: (``zu/<code>/pack.cmp`` ``body.gs``): ``dknSj`` (dragon knight) for
+#: triangles, ``pknUs_sky`` for size, ``magwSs`` for bones, ``magfSt`` for
+#: blended vertices. The median battle model has 5,614 triangles.
+RD_BATTLE_BODY_LIMITS = {
+    "file_size": 378708,
+    "positions": 152,
+    "triangles": 15122,
+    "bones_used": 260,
+    "blended_vertices": 13822,
+}
+
+_LIMITS = {
+    ("fe9", "map"): MAP_BODY_LIMITS,
+    ("fe9", "battle"): BATTLE_BODY_LIMITS,
+    ("fe9", "terrain"): MAP_TERRAIN_LIMITS,
+    ("fe10", "map"): RD_MAP_BODY_LIMITS,
+    ("fe10", "battle"): RD_BATTLE_BODY_LIMITS,
+    ("fe10", "terrain"): RD_MAP_TERRAIN_LIMITS,
+}
+
+
+def _game(game: str) -> str:
+    return "fe10" if game == "fe10" else "fe9"
+
+
+def reference_limits(kind: str, game: str = "fe9") -> dict[str, int]:
+    """The largest vanilla figures of ``kind`` (``map``, ``battle`` or
+    ``terrain``) on ``game``'s disc (``fe9`` or ``fe10``; anything else
+    reads as ``fe9``)."""
+    return _LIMITS[(_game(game), kind)]
+
+
+def texpack_limit(game: str = "fe9") -> int:
+    """The largest vanilla chapter ``texpack.tpl`` of ``game``, in bytes."""
+    return RD_MAP_TEXPACK_LIMIT if _game(game) == "fe10" else MAP_TEXPACK_LIMIT
+
+
+def map_median_triangles(game: str = "fe9") -> int:
+    """The median visible triangles of ``game``'s map bodies."""
+    return MAP_BODY_MEDIAN_TRIANGLES[_game(game)]

@@ -8,7 +8,7 @@ article_type: "tutorial"
 tags: ["Guide", "Modding app", "Models", "Weapons", "Scenery"]
 aliases: []
 status: "draft"
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-01"
 sources: ["telliusmodding-source", "tellius-archive-research"]
 cms_collection: "modding"
 source_path: "modding/54-model-budgets.md"
@@ -40,16 +40,39 @@ The importer supports its documented material subset. Geometry, UVs, texture enc
 
 ### Reference figures
 
-Import Review compares the new model with the one it replaces and with the largest figures found on the disc. These are sizes the game is known to handle; no engine limit is known.
+Import Review compares the new model with the one it replaces and with the largest figures found on the disc of the project's game. These are sizes the game is known to handle; no engine limit is known.
+
+**Path of Radiance** (US disc):
 
 | Model kind | File size | Triangles | Positions | Bones used | Blended vertices |
 | --- | --- | --- | --- | --- | --- |
-| Map body (`ymu/<class>/body.gs`), median 444 triangles | 19,936 bytes | 853 | 715 | 70 | 0 |
+| Map body (`ymu/<class>/body.gs`, 86 on the disc) | 19,936 bytes | 853 (`dragon_2as`) | 715 | 70 (`knight2`) | 0 |
 | Battle model (`zu/<code>/<code>.gs`, 93 on the disc) | 209,636 bytes (`pal3`) | 8,840 (`drm2`) | 55 | 113 (`pal2`) | 5,800 (`pal3`) |
 | Chapter terrain (`zmap/<map>/map.cmp` land), one bone | 393,868 bytes (`bmap25`) | 20,982 | 10,664 | 1 | 0 |
 | Terrain `texpack.tpl` | 1,519,072 bytes | | | | |
 
-Battle models draw almost everything as blended vertices (skinned on the CPU every frame); map bodies use none. A map-model import over 853 triangles opens **Map model size**: *The model has N triangles; vanilla map models have 444 (median) and at most 853.* **Reduce to** *n* **triangles** › **Reduce** shrinks it (edge collapses that keep UV seams, material borders and skin joints), **Keep all** imports it as it is, **Cancel** stops the import.
+**Radiant Dawn** (US disc):
+
+| Model kind | File size | Triangles | Positions | Bones used | Blended vertices |
+| --- | --- | --- | --- | --- | --- |
+| Map body (`ymu/<set>/body.gs`, 246 on the disc) | 27,856 bytes (`sanaki_sigrun2`) | 1,280 (`sanaki_sigrun2`) | 809 | 66 (`mika_rafi`) | 0 |
+| Battle model (`zu/<code>/pack.cmp` body, 257 on the disc) | 378,708 bytes (`pknUs_sky`) | 15,122 (`dknSj`) | 152 (`black`) | 260 (`magwSs`) | 13,822 (`magfSt`) |
+| Chapter terrain (`zmap/<map>/map.cmp` land, 95 maps), one bone | 544,908 bytes (`bmap0315`) | 30,837 (`bmap0312`) | 15,617 | 1 | 0 |
+| Terrain `texpack.tpl` | 1,691,424 bytes (`lmap12`) | | | | |
+
+The largest models are outliers: dragons in Path of Radiance, two riders on one mount and dragon knights in Radiant Dawn. Most models sit well below them:
+
+| Visible triangles | Median | 90 % of models at or below |
+| --- | --- | --- |
+| Path of Radiance map body | 444 | 606 |
+| Path of Radiance battle model | 4,066 | 7,633 |
+| Radiant Dawn map body | 502 | 815 |
+| Radiant Dawn battle model | 5,614 | 11,692 |
+| Radiant Dawn chapter terrain | 13,021 | 21,759 |
+
+A map scene draws every unit's map body at once, so its triangles add up across the army; a battle scene draws two battle models and the scenery.
+
+Battle models draw almost everything as blended vertices (skinned on the CPU every frame); map bodies use none. A map-model import above the game's largest map body (853 triangles in Path of Radiance, 1,280 in Radiant Dawn) opens **Map model size**: *The model has N triangles; vanilla map models have 444 (median) and at most 853.* (502 and 1,280 in Radiant Dawn). **Reduce to** *n* **triangles** › **Reduce** shrinks it (edge collapses that keep UV seams, material borders and skin joints), **Keep all** imports it as it is, **Cancel** stops the import.
 
 ## Guided walkthrough
 

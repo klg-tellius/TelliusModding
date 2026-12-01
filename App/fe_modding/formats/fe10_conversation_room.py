@@ -4,8 +4,16 @@ A :mod:`pool_file` file read by ``conversation_room_init`` (``0x8027CE60``): a u
 many chapter-ID pointers (``C0105`` ... ``C0407e``), then a u32 count and that many character
 pointers (69 PIDs and a closing ``OTHER``). The init keeps both lists in the room state
 (+0x14/+0x18 and +0x1C/+0x20) next to ``CONV_INFO_DATA`` from ``FE10Conversation.cms``, whose
-records name the chapter and the speakers of each conversation. The lists match the room's
-two orderings (by chapter, by character); the menu code that walks them was not traced.
+records name the chapter and the speakers of each conversation.
+
+The menus (RFEE01): the first menu (``0x8027BC1C``) picks the order (chapters or characters), then
+moves the cursor through that list, wrapping at its count. Confirming an entry builds the
+conversation list (at most 39 records): by chapter (``0x80275330``) every CONV_INFO record whose
+chapter equals the entry, headed by the chapter's title; by character (``0x80275598``) every record
+that names the PID among its seven speakers, headed by the character's name, and for ``OTHER`` every
+record with no speaker (headed ``MCR_OTHER``; retail has one, 3-10's townspeople). An entry that
+matches no record does nothing. The second menu (``0x8027C1B4``) plays the chosen conversation if
+its seen flag is set and plays the miss sound otherwise.
 """
 
 from __future__ import annotations

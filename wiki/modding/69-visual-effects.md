@@ -113,7 +113,17 @@ Press **Add effect…**. Set **Effect name** `EID_TUTORIAL_FIRE`, keep **Clone e
 | **Apply fields** | Applies the shown fields to the effect in the editor. |
 | **Save effect** / **Undo** / **Discard edits** / **Close** | Write the pack, undo the last change, drop all edits, close (asks when edits are unsaved). |
 
-Checked in game on Radiant Dawn's Light spell: textures replaced in its pack (`EID_K_LIGHT`) show in the fight, but the emitters' **initial S/T scale** and **mode 1 scale** set four times higher change nothing visible. Their exact effect is not known yet.
+What sets a particle's size depends on the emitter; the help line under an emitter's fields names it:
+
+- **Draw flags** mode 1 (low three bits = 1), points: the **Mode 1 scale** is the dot's width in screen pixels.
+- Mode 2, line particles: the **Mode 2 scale** sets each streak's length, which runs back from the particle along its movement. The initial S/T scale is not used.
+- Mode 4, billboards: the **initial S/T scale** is the width (S) and height (T) of the square the texture is drawn on.
+- Mode 5, trails: S is the trail's width and T the number of past positions it runs through (2 to 32). No retail effect uses it.
+- Modes 0, 3, 6 and 7 are not drawn as particles.
+
+These values are only where each particle starts, every frame. Curves on the stage then replace them: **scale S** (channel 8) replaces S, **scale T** (channel 9) replaces T, and the **common scale** (channel 3) replaces both. Almost every billboard in the retail effects has scale S and T curves, so the initial value rarely shows. To resize such particles, edit the curves' keys, or lower each curve's **scale shift** by 1 to double them (by 2 to make them four times bigger). <span class="confidence confidence--strong">engine</span>
+
+Checked in game on Radiant Dawn's Light spell (`EID_K_LIGHT`): its billboard emitter has scale S and T curves. Four times the initial S/T changed nothing on screen; four times the curves drew the particles over 3.3 times the area. <span class="confidence confidence--confirmed">in game</span>
 
 ## Things to try next
 
