@@ -882,6 +882,7 @@ CATALOG.add(Tunable(
 
 
 from . import rd_support_talk  # noqa: E402,F401  (registers the base support conversations)
+from . import rd_damage_staff  # noqa: E402,F401  (poison tuning and the fixed-damage staff)
 
 # European and Japanese sites, moved from the ones above (rd_regions)
 _rd_regions.install(CATALOG)
