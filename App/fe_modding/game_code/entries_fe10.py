@@ -805,20 +805,24 @@ _RD_PHASE_HOOK = CATALOG.add(Patch(
              wild=tuple((8 * army + 3, 1) for army in range(len(_RD_PHASE_ARMIES)))),)},
     internal=True))
 
-# A phase given to the player runs E_BMapPlph. Its next-unit search (0x80067880) and cursor hint
-# (0x80044FEC) already follow the current phase's army, but the A button's unit category
-# (0x80052890, written to 0x803CB464) lets only army 0 act: 3 for a blue unit, 5/6 (looked at) for
-# army 1, 8 for army 2, 7 for army 3. The hook at 0x800529CC (`lwz r3,0xF4(r3)`, then
-# `lbz r0,8(r3)` = the unit's army) gives category 3 to a unit of the current phase's army
-# (0x803CAB49) and the army-1 case to a blue unit outside the player phase.
+# A phase given to the player runs E_BMapPlph, which already plays the current phase's army: its next-unit
+# search (0x80067880), cursor hint (0x80044FEC) and unit selection follow the phase, and in Dolphin
+# (2026-12-01, checks PH1r/PH3r) retail selected, moved and finished a bandit in an enemy phase given to the
+# player and would not move Micaiah. Only the hover category (0x80052890, written to 0x803CB464) assumes
+# army 0: 3 for a blue unit, 5/6 for army 1, 8 for army 2, 7 for army 3. It picks the button guide ("2 Move"
+# for 3, "2 Range: On" for 5/6), so retail showed "Range: On" over the bandit it moves and "Move" over
+# Micaiah. The hook at 0x800529CC (`lwz r3,0xF4(r3)`, then `lbz r0,8(r3)` = the unit's army) gives
+# category 3 to a unit of the current phase's army (0x803CAB49) and army 1's case to a blue unit outside
+# the player phase.
 # start_ai_phase_process_if_required (0x80043078) starts, in its usual branch, the player-side AI
 # pass (0x801657DC, mode 8: table 1 for armies 0 and 3, 0x8016D0B0) in the player phase whatever its
 # controller, and in the partner phase (3) the full AI (0x80165764, mode 1) or mode 8 from the
 # chapter's partner setting (0x80062A9C +4). With the player phase on Computer, 0x80043104 now
-# starts the full AI (as for the enemy at 0x8004314C); with the partner phase on Player,
-# 0x80043110 starts mode 8, as the player phase does, so the computer doesn't play the partner
-# units the player left. The defaults (1, 2, 2, 2) keep retail's choices. The map-mode-2 branch
-# (0x80043158) is left alone.
+# starts the full AI (as for the enemy at 0x8004314C): in Dolphin (PH2r) blue units given attack
+# orders moved, where retail started no AI. With the partner phase on Player, 0x80043110 starts
+# mode 8, as the player phase does, so the computer doesn't play the partner units the player left
+# (not seen in game: the Prologue has no partner army). The defaults (1, 2, 2, 2) keep retail's
+# choices. The map-mode-2 branch (0x80043158) is left alone.
 _RD_CATEGORY_SITE = 0x800529CC
 _RD_DISPATCH_PLAYER = 0x80043104   # `mr r3,r31` before `bl 0x801657DC` (player phase)
 _RD_DISPATCH_PARTNER = 0x80043110  # `cmpwi r30,0` (partner phase)
@@ -862,9 +866,9 @@ def _rd_controls_edits() -> tuple[Edit, ...]:
 
 _RD_PHASE_CONTROLS = CATALOG.add(Patch(
     "rd.phases.controller.player_controls", G_RD_PHASES, "Player controls follow the army of the phase",
-    "In a phase given to the player, the current army's units act and blue units are only looked "
-    "at; a player phase given to the computer is played by the full AI; the partner units left "
-    "after a partner phase the player played are not played by the computer.",
+    "In a phase given to the player, the button guide matches the army that acts; a player phase "
+    "given to the computer is played by the full AI; the partner units left after a partner phase "
+    "the player played are not played by the computer.",
     {RFEE01: _rd_controls_edits()}, internal=True))
 for _index, (_army, _default) in enumerate(zip(_RD_PHASE_ARMIES, _RD_PHASE_DEFAULTS)):
     CATALOG.add(Tunable(

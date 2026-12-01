@@ -1087,3 +1087,206 @@ for _check in CHECKS:
     if _check.id in ("VX1t", "VX1r", "E1rm"):     # E1rm: the on-map fight is over in a few frames at full speed
         _check.speed, _check.minutes = 0.3, 20
         _check.play = attack_play("PID_MICAIAH", RD_TILE, frames=150)
+
+
+# -- army phases on Radiant Dawn: who the player's map controls move (rd.phases.controller.player_controls) -------
+# Both runs set the phase controllers through the editor (which pulls in the controls patch); the retail run then
+# puts back the one retail instruction at the hook under test, so a difference comes from that hook alone (turning
+# the patch off in the editor would reset the controllers that require it). RFEE01 party data 0x803CAB38: +0x11 current phase, +0x92C the A button's unit category (3 acts,
+# 4 done, 5/6 looked at), +0x934/+0x938 the map cursor's tile.
+
+RD_PARTY = 0x803CAB38
+CONTROLS = "rd.phases.controller.player_controls"
+
+
+def _blue_units_attack(ctx):
+    """Give the Prologue's blue units the bandits' orders (retail: SEQ_NOATTACK / SEQ_NOMOVE, order 0)."""
+    from fe_modding.formats import dispo
+    from fe_modding.game_profile import files_root_of
+    path = files_root_of(ctx.project) / "zmap" / "bmap0101" / "dispos_h.bin"
+    doc = dispo.parse_dispo(path.read_bytes())
+    field = dispo.FIELD
+    for section in doc.sections:
+        if section.name.endswith("_mikata_h"):
+            for unit in section.units:
+                unit[field["seq_attack"]], unit[field["ai_order"]] = "SEQ_ALLUNITATTACK100", 1
+    ctx.project.write_keeping_original(path, dispo.build_dispo(doc))
+
+
+def _phases(player: int, enemy: int, site: int, retail_word: str, orders: bool = False):
+    def setup(ctx):
+        from fe_modding.game_code.dol import Dol
+        from fe_modding.game_profile import disc_root_of
+        if orders:
+            _blue_units_attack(ctx)
+        ctx.set_code("rd.phases.player", player)
+        ctx.set_code("rd.phases.enemy", enemy)
+        if not ctx.mod:
+            ctx.drop_editor()
+            path = disc_root_of(ctx.project) / "sys" / "main.dol"
+            dol = Dol.open(path)
+            dol.write(site, bytes.fromhex(retail_word))
+            ctx.project.write_keeping_original(path, bytes(dol.data))
+    return setup
+
+
+def _army(ram, unit) -> int:
+    return ram.u8(ram.u32(unit.address + 0xF4) + 8)
+
+
+def _cursor(ram) -> tuple[int, int]:
+    """The map cursor's tile: two floats at +0x934/+0x938, the tile's centre (x + 0.5, y + 0.5)."""
+    import math
+    import struct
+    x, y = struct.unpack(">2f", ram.read(RD_PARTY + 0x934, 8))
+    return math.floor(x), math.floor(y)
+
+
+def _flags(ram, unit) -> int:
+    return ram.u32(unit.address + 0x10C)
+
+
+def play_enemy_phase_by_player(driver, facts, army: int = 1):
+    """With the player phase off and the enemy phase given to the player, put the cursor on a bandit, read its
+    A-button category, then A (select), A (stay), Up, A (the menu's last line, Wait) and read its done bit."""
+    import time
+    ram = driver.ram
+    game = GameRam(ram, driver.build.game_id)
+    st = driver.to_player_phase(8)
+    bandits = [u for u in game.units() if _army(ram, u) == army and u.hp > 0 and not _flags(ram, u) & 1]
+    if not bandits:
+        driver.snap("no_bandit")
+        raise RuntimeError("no enemy unit left to act")
+    cx, cy = _cursor(ram)
+    bandit = min(bandits, key=lambda u: abs(u.x - cx) + abs(u.y - cy))
+    moves = []
+    for _ in range(40):
+        cx, cy = _cursor(ram)
+        if (cx, cy) == (bandit.x, bandit.y):
+            break
+        button = "Right" if cx < bandit.x else "Left" if cx > bandit.x else "Down" if cy < bandit.y else "Up"
+        driver.press(button, gap=0.4)
+        moves.append((button, _cursor(ram)))
+    time.sleep(1.0)
+    category = ram.u8(RD_PARTY + 0x92C)
+    hover = str(driver.snap("hover"))
+    names_before = sorted(driver.state().names)
+    driver.press("A", gap=1.5)
+    after_select = sorted(driver.state().names)
+    driver.snap("after_select")
+    driver.press("A", gap=1.5)
+    driver.snap("after_stay")
+    after_stay = sorted(driver.state().names)
+    driver.press("Up", gap=0.6)
+    driver.snap("menu")
+    driver.press("A", gap=2.0)
+    unit = next(u for u in game.units() if u.handle == bandit.handle)
+    return {"phase": st.phase, "turn": st.turn, "bandit": bandit.pid, "tile": [bandit.x, bandit.y],
+            "cursor": list(_cursor(ram)), "cursor_moves": moves, "category": category,
+            "names_hover": names_before, "names_after_select": after_select, "names_after_stay": after_stay,
+            "done_after": bool(_flags(ram, unit) & 1), "tile_after": [unit.x, unit.y],
+            "hover_shot": hover, "shot": str(driver.snap("after"))}
+
+
+def judge_enemy_phase_by_player(mod, retail, facts):
+    text = (f"enemy phase played by the player ({mod['bandit']} on {mod['tile']}): A-button category "
+            f"{retail['category']} without the patch, {mod['category']} with it; Wait set its done bit: "
+            f"{retail['done_after']} / {mod['done_after']}")
+    # Retail already selects and moves the bandit (selection doesn't read this category, 2026-12-01): the
+    # category only picks the button guide ("2 Move" for 3, "2 Range: On" for 5/6).
+    ok = mod["phase"] == 1 and mod["category"] == 3 and retail["category"] in (5, 6) and mod["done_after"]
+    return ok, text
+
+
+CHECKS.append(Check("PH1r", "rd", "Army phases: the enemy phase played by the player moves the bandits",
+                    ["rd.phases.controller.player_controls (A-button category 0x800529CC)"],
+                    play=play_enemy_phase_by_player, judge=judge_enemy_phase_by_player,
+                    setup=_phases(0, 1, 0x800529CC, "806300F4"), start=Jump("0101"), minutes=10))
+
+
+def play_player_phase_by_computer(driver, facts):
+    """Player phase on Computer, blue units given the bandits' attack orders: watch them from the first map frame
+    to the first enemy phase."""
+    import time
+    ram = driver.ram
+    game = GameRam(ram, driver.build.game_id)
+    driver.until(lambda s: "E_BMapMain" in s.names and any(_army(ram, u) == 0 for u in game.units()),
+                 8, label="map")
+    start = {u.pid: [u.x, u.y] for u in game.units() if _army(ram, u) == 0}
+    driver.snap("start")
+    seen = set()
+
+    def enemy_phase(s):
+        seen.update(s.names)
+        return s.phase == 1 or s.turn > 1
+    try:
+        st = driver.until(enemy_phase, 6, label="enemy phase")
+        reached = True
+    except Exception:       # noqa: BLE001 - a phase that never ends is an observation, not a crash
+        st, reached = driver.state(), False
+    time.sleep(1.0)
+    end = {u.pid: [u.x, u.y] for u in game.units() if _army(ram, u) == 0}
+    return {"start": start, "end": end, "reached_enemy_phase": reached, "phase": st.phase, "turn": st.turn,
+            "plph_seen": "E_BMapPlph" in seen, "cp_seen": sorted(n for n in seen if n.startswith("E_CP")),
+            "shot": str(driver.snap("after"))}
+
+
+def judge_player_phase_by_computer(mod, retail, facts):
+    def moved(run):
+        return sorted(pid for pid, tile in run["end"].items() if retail["start"].get(pid) not in (None, tile))
+    m, r = moved(mod), moved(retail)
+    text = (f"player phase on Computer: blue units moved before the enemy phase: {r or 'none'} without the patch, "
+            f"{m or 'none'} with it; enemy phase reached {retail['reached_enemy_phase']} / "
+            f"{mod['reached_enemy_phase']}; CP processes {retail['cp_seen']} / {mod['cp_seen']}")
+    return bool(m) and mod["reached_enemy_phase"] and not mod["plph_seen"], text
+
+
+def judge_blue_in_enemy_phase(mod, retail, facts):
+    text = (f"enemy phase played by the player, A, A, Up, A on {mod['bandit']} (blue) on {mod['tile']}: category "
+            f"{retail['category']} / {mod['category']} (without / with the patch); it ended done: "
+            f"{retail['done_after']} / {mod['done_after']}")
+    return mod["phase"] == 1 and not mod["done_after"], text
+
+
+CHECKS.append(Check("PH3r", "rd", "Army phases: a blue unit in the enemy phase played by the player",
+                    ["rd.phases.controller.player_controls (A-button category 0x800529CC, blue units)"],
+                    play=lambda driver, facts: play_enemy_phase_by_player(driver, facts, army=0),
+                    judge=judge_blue_in_enemy_phase,
+                    setup=_phases(0, 1, 0x800529CC, "806300F4"), start=Jump("0101"), minutes=10))
+
+
+CHECKS.append(Check("PH2r", "rd", "Army phases: the player phase on Computer is played by the AI",
+                    ["rd.phases.controller.player_controls (player phase dispatch 0x80043104)"],
+                    play=play_player_phase_by_computer, judge=judge_player_phase_by_computer,
+                    setup=_phases(2, 2, 0x80043104, "7FE3FB78", orders=True), start=Jump("0101"), minutes=10))
+
+
+def _cursor_f(ram) -> tuple[float, float]:
+    import struct
+    return struct.unpack(">2f", ram.read(RD_PARTY + 0x934, 8))
+
+
+def play_cursor_probe(driver, facts):
+    """Unedited Prologue, player phase: tap and hold each direction, read the cursor floats after each."""
+    import time
+    from tools import dolphin_input as di
+    ram = driver.ram
+    driver.to_player_phase(8)
+    out = {"start": _cursor_f(ram), "category": ram.u8(RD_PARTY + 0x92C)}
+    for button in ("Left", "Right", "Up", "Down"):
+        driver.press(button, gap=0.6)
+        out[f"tap_{button}"] = _cursor_f(ram)
+    for button in ("Left", "Up"):
+        di.send(di.BUTTONS[button][0], False)
+        time.sleep(0.6)
+        di.send(di.BUTTONS[button][0], True)
+        time.sleep(0.6)
+        out[f"hold_{button}"] = _cursor_f(ram)
+    out["category_end"] = ram.u8(RD_PARTY + 0x92C)
+    out["shot"] = str(driver.snap("end"))
+    return out
+
+
+CHECKS.append(Check("PH0p", "rd", "probe: the RD map cursor under D-pad taps and holds", [],
+                    play=play_cursor_probe, judge=lambda mod, retail, facts: (True, str(mod)),
+                    start=Jump("0101"), retail=False, probe=True, minutes=6))
