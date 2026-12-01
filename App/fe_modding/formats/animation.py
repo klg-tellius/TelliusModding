@@ -472,7 +472,7 @@ def read_particle_table_layout(data: bytes, block: int | None = None) -> Particl
         draw_flags = struct.unpack_from(">H", data, rec + 6)[0]
         unresolved_control = struct.unpack_from(">H", data, rec + 0x0C)[0]
         mode = draw_flags & 7
-        if mode == 4:
+        if mode in (4, 5):  # billboards and trails (RFEE01 0x800158FC)
             initial_scale_st = tuple(value / 64.0 for value in struct.unpack_from(">2h", data, rec + 0x16))
         elif mode == 2:
             scale = struct.unpack_from(">h", data, rec + 0x12)[0] / 64.0

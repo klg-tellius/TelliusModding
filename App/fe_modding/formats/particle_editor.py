@@ -86,27 +86,39 @@ def _emitter(data: bytes, emitter_index: int) -> animation.ParticleEmitterLayout
 def size_source(data: bytes, emitter_index: int) -> str:
     """Which fields set this emitter's particle size, in words for the editor.
 
-    Checked in Dolphin on Radiant Dawn's Light (in-game checks VX1r/VX1s, 2026-12-01): its billboard
-    emitter's stages carry scale S and scale T curves, and four times the initial S/T changed nothing
-    on screen, while four times the curves gave 3.3 times the drawn area."""
+    From RFEE01 ``main.dol``: every frame the particle update (``0x800158FC``) resets each particle's
+    S and T to the emitter's start value (mode 1: +0x0E for both, mode 2: +0x12 for both, modes 4 and
+    5: +0x16 and +0x18, other modes 1.0; all raw / 64), then the stage's curves overwrite them:
+    channel 3 sets both, 8 sets S, 9 sets T. The draw dispatcher (``0x80017B08``) then uses them per
+    mode (:data:`DRAW_MODE_SIZE`). Checked in Dolphin on Light (VX1r/VX1s, 2026-12-01): four times the
+    initial S/T changed nothing on screen under S/T curves, four times the curves gave 3.3 times the area."""
     emitter = _emitter(data, emitter_index)
     mode = emitter.draw_flags & 7
-    if mode == 1:
-        return "Size: the mode 1 scale."
-    if mode == 2:
-        return "Size: the mode 2 scale (a line particle); the initial S/T scale is not used."
+    if mode not in DRAW_MODE_SIZE:
+        return f"Size: none; draw mode {mode} is not drawn by the particle renderer."
+    start = {1: "the mode 1 scale", 2: "the mode 2 scale"}.get(mode, "the initial S/T scale")
+    meaning = DRAW_MODE_SIZE[mode]
     channels = set()
     for index in range(emitter.curve_count):
         channels.add(animation.read_particle_curve(data, emitter, index).channel)
-    if {8, 9} <= channels:
-        return ("Size: the scale S and scale T curves of the stages, which replace the initial S/T scale "
-                "every frame; edit the curves (or their scale shift) to resize these particles.")
+    if 3 in channels or {8, 9} <= channels:
+        which = "scale S and scale T curves" if {8, 9} <= channels else "common scale curve"
+        return (f"Size: the stages' {which}, which replace {start} every frame; edit the curves (or their "
+                f"scale shift) to resize these particles. {meaning}")
     if channels & {8, 9}:
         which = "S" if 8 in channels else "T"
-        return f"Size: the scale {which} curve replaces the initial scale {which}; the other axis uses the initial value."
-    if 3 in channels:
-        return "Size: the initial S/T scale times the stages' common scale curve."
-    return "Size: the initial S/T scale."
+        return (f"Size: the scale {which} curve replaces {start} for {which}; the other axis keeps the start "
+                f"value. {meaning}")
+    return f"Size: {start}. {meaning}"
+
+
+# What S and T mean for each draw mode (RFEE01 draw dispatcher 0x80017B08; modes 0, 3, 6, 7 are not drawn).
+DRAW_MODE_SIZE = {
+    1: "Points: S is the dot's diameter in screen pixels (GX point size S x 6); T is unused.",
+    2: "Lines: each streak runs from the particle back along its velocity times S; T is unused.",
+    4: "Billboards: a quad S wide and T tall, in model units.",
+    5: "Trails: a ribbon S wide through the particle's last T positions (2 to 32).",
+}
 
 
 def edit_emitter(data: bytes, emitter_index: int, **values: int) -> bytes:

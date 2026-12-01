@@ -290,7 +290,7 @@ For someone at the controller: `tools/session_playtest/rd_check_scenarios.py` (`
 - **Free camera rotation on the analog stick (done).** `rd.camera.free` also lifts the three limits of `map_camera_stick_update` (0x80131628); region table regenerated (RFEP01 139/139, RFEJ01 138/139). Not checked in Dolphin.
 - **Coverage on RD.** `.ga` footers are a chain of `(slot, block, next)` descriptors (`animation.fe10_footer_chain`): 13,960 animations no longer fail, and the open part is the slot blocks without a reader (**GA-RD-01**: slot 13 about 25 MB in 429 files; slots 5, 6, 9, 0, 8, 7, 10-12 a few hundred KB). RD `map.bin`, rect layouts, `StaffRollData.bin`, `FE10Growth.cms` and `FE10Effect.cms` have field rules; **MAP-RD-07**: `mapdata` extra-flag bits 0x02/0x40/0x80 of the low byte are set on RD maps and not traced. FE10Battle rows stay open (the reader keeps them raw, GFX-04). The eleven other `Fonts/*.cms` are the font format of `system.cms` and are placed too. Full US run after this round: leaf bytes undecoded or unclassified 3.85 % (was 16.6 %), no handler failures; the only files without a handler are `system/HomeButton/*` (the Wii's Home menu, out of scope).
 - **New codecs, each byte-identical on RFEE01, RFEP01 and RFEJ01, each with an Assets page:** `pool_file` (the shared sorted-pool writer), `fe10_dictionary` (Glossary), `fe10_conversation_room`, `fe10_epilogue` (Endings), `fe10_intro` (Class Introductions; pictures on Class Intro Pictures), `fe10_captions` (Movie Subtitles, US/EU only; pictures on Subtitle Pictures), `fe10_gmap_curve` (World Map Routes), `wii_banner` (Wii Banner). Readers: glossary 0x802639D0/0x80263AB4/0x8025F6B8 and the chart drawers 0x802652DC/0x80265574/0x80265840; Conversation Room 0x8027CE60; endings 0x8027163C; intros 0x8026A9D4; captions 0x800D1D14 and the four caption states; routes 0x8018277C/0x80182D24/0x80181470. Wiki: `formats/rd-table-files.md`, `rd-world-map-routes.md`, `wii-banner.md`.
-- **Still open in these files:** the Conversation Room menu code that walks the two lists (inferred as the by-chapter and by-character orders); FE10Intro +0x28 (300 everywhere); the glossary terms' picture names; the route drawer's exact interpolation (the preview uses a cubic Hermite). None of the edits were loaded in Dolphin.
+- **Still open in these files:** the glossary terms' picture names; the route drawer's exact interpolation (the preview uses a cubic Hermite). None of the edits were loaded in Dolphin.
 - **Leftover files identified.** `FE8Data.bin`: Path of Radiance's tables with symbols renamed (`PersonData8`, `DB8Head`, `SI8_`), read by the file menu's inherit option (0x801959A0, `FM_Q_INHERIT`) to carry a PoR clear save over; coverage now places it with the PoR rules. `client.bin`: a GBA program (title `FIREEMBLEM6`, code `AFEJ01`), close to PoR's, named nowhere in RFEE01. `zzzzzzzz.zzz`: 32 KiB of zeros named nowhere (disc filler).
 
 ## 2026-11-16: Game Code rows and saves (RD plan Phases 3-4)
@@ -422,3 +422,58 @@ their waves point at, in whole 8-byte frames. Reserved words and alignment are c
 Result on all six archives (RFEE01, RFEP01: both; RFEJ01: `sound.brsar` and `HomeButtonSe.brsar`): **0 bytes undecoded
 or unclassified, no handler failure**. The LFO, envelope-graph and randomizer tables are null on every vanilla note;
 a file that has one gets it counted open. `tests/test_fe10_audio.py` checks the archives of the disc it runs on.
+
+## 2026-12-01: three leftover gaps, from code
+
+- **Conversation Room menus.** The first menu (`0x8027BC1C`) picks the order and moves through that list. Confirming builds the conversation list (state +0x24, at most 39, count at +0xC4): by chapter (`0x80275330`) every `CONV_INFO_DATA` record whose chapter equals the entry, headed by the chapter title (`0x8010B100` looks the ID up in the chapter table); by character (`0x80275598`) every record naming the PID among its seven speakers (`0x8024016C`), headed by the person's name; `OTHER` takes records with no speaker (`0x80240140`, heading `MCR_OTHER`; retail has one, C0310's townspeople). An entry with no match does nothing. The second menu (`0x8027C1B4`) plays the chosen record if its seen flag is set (`0x80272E3C`), else the miss sound. Not checked in Dolphin beyond the 2026-11-16 chapter order.
+- **FE10Intro +0x28: display time in frames.** The per-class setup (`0x8026AF24`, process script at `0x80391F20`) copies it as an s16 to the scene state +0x62 and clears the counter +0x60; the per-frame step (`0x8026B0E8`, installed by opcode 0x01A) counts up to it and moves on, or leaves the demo on any button press. The stat bars draw `min(counter, 100)` (`0x8026B200`). The next record of the same group follows (`0x8026AB7C`); a demo plays one group, picked by the byte at `0x804CC038`. The 2026-11-16 try at 600 that showed no longer scene is unexplained (the edited record may not have been in the group played).
+- **Particle S/T.** The update (`0x800158FC`) resets each particle's S/T (particle +0x20/+0x24) every frame from the emitter (mode 1 +0x0E, mode 2 +0x12, modes 4/5 +0x16/+0x18, else 1.0; x 1/64), then curve channel 3 sets both, 8 sets S, 9 sets T. The draw dispatcher (`0x80017B08`): mode 1 points `0x800170B8` (GX point size S x 6), mode 2 lines `0x80017344` (from position back along velocity x S), mode 4 billboards `0x800167B0` (quad +/-S/2, +/-T/2), mode 5 trails `0x8001762C` (ribbon width S, T history points 2-32); 0, 3, 6, 7 not drawn. RD's 11 mode-6 emitters (`EID__ONAGERSTONES`...) are therefore never drawn by this path. The reader now takes +0x16/+0x18 for mode 5 too.
+
+## 2026-12-01: Phase 7 research backlog, static pass
+
+Traced in RFEE01 `main.dol` from a full decompilation of the Ghidra project (11,018 functions) plus raw scans of
+the DOL. Nothing here was checked in Dolphin. No app code or Ghidra names have been changed yet.
+
+- **DATA-01 (no reader).** `build_person_data_table` (`0x80109DF8`) copies tail +18 to `PersonDataRuntime +0x20`
+  and nothing reads it: no load of +0x20 follows a unit's character pointer (`Unit +0xEC`, 0 hits; the same scan
+  finds the known +0x21/+0x22/+0x23 readers), the support partner pointer (`+0x2FC`), the number lookup
+  (`0x8010B1B4`) or the table base (`0x804CB794`); the unit constructors do not copy it. Classify reserved.
+- **DATA-03 (no reader).** `build_item_data_table` (`0x8010A958`) copies optional block 2 to `ItemDataRuntime
+  +0x2D..+0x34` (zeroed when flag bit 1 is clear). Of the 1,237 byte/half loads at +0x2D..+0x34 in the DOL, the
+  ones in item code are item-slot fields (`slot +0x2D` flag bit 6, slot stride 0x28) or other structures; none
+  reads ItemData. Block 1 (+0x22..+0x2B) has its readers (`calculate_unit_strength_external_bonus` reads +0x23).
+  Classify block 2 as unused exporter residue; keep preserving it.
+- **TEXT-02: `01 '='` is inert.** `mess_exec_command` (`0x80149434`) consumes both bytes and returns 4 (unknown
+  letter); `mess_run_until_wait` (`0x8014B650`) then draws the next byte as a glyph, so `=` changes no state and
+  draws nothing. No message, caption or layout code compares a text byte with `=`. Talk-window art composition
+  stays open (visual; needs Dolphin).
+- **GFX-05: portrait record +0x20..+0x2E (`facedata.bin`).** +0x20 u16 flags: 0x1 eyes animate (two eye
+  drawers, `0x800C5A34`), 0x2 mouth animates (`0x800C57B0`), 0x4 also register `FID_L_` (`0x800C3D30`); checked
+  on all 316 records against the eye/mouth positions. +0x22 s16: menu-face image index in the face's own `.cms`
+  (14; 2/8 on short sheets; -1 on 59 faces), `0x800C48A8`. +0x24 u8: 0 lets a caller's alternate-mouth request
+  (face flag 0x400 -> 0x800) draw mouth frame 7 instead of 4 (`0x800C5EA4`, `0x800C4DDC`). +0x25 u8: draw depth,
+  value/255 plus the slot offset (`0x800C5D90`). +0x26 s16: portrait Y offset in the unit item windows
+  (`0x801E9CA8`, `0x80222E34`). +0x28/+0x2A s16: portrait X/Y offset on the ending card (`EpilogueProc`,
+  `0x80270348`; X negated when mirrored). +0x2C s16: index in the Library face sheet (glossary chart
+  `draw_dictionary_chart_person`, `0x802687FC`, `0x8026972C`; -1 = not in the Library). +0x2E: 0 everywhere,
+  no reader.
+- **GFX-05: Sound Room row word.** `+0x08` s16 is the picture scale in percent (/100 into both rect scales,
+  `0x8026F630`, `0x8026D470`); `+0x0A` has no reader (0 everywhere). The app's `SoundRoomEntry.scale` is right.
+- **SAVE-04: FGPT** = six s16 forge-experience counters, one per weapon type 0-5 (`0x803E9288`). Only
+  `script_BMAddForgeLevel_handler` (`0x8008F968`, +50, clamp 0..4950) writes them; the save stream and three
+  clears are the only other references. No reader of the value was found.
+- **SAVE-04: RELD** = Path of Radiance carry-over support pairs. Added only by the clear-save inherit routine
+  (`0x8026D0F8`, from `0x80248154`) with the PoR support rank (1 C, 2 B, 3 A; it also sets `FLG_8_<a>_<b>_C/B/A`);
+  max 96. `calculate_support_growth_tier` (`0x801197F4`) subtracts the value from the RelianceData growth byte
+  (clamp 0..4), and RelianceParam +0x0B..+0x0F give tier 0..4 +2, +1, 0, -1, -2 points: an A pair from PoR gains
+  support points faster.
+- **SAVE-04: `T  T` block and last word.** The 0x200 bytes are a string pool and the final u32 is its fill
+  level. `script_SetRock_handler` (`0x80097F98`, via `0x800664A4`) adds a type 0x0A record (x, y, 0x0A, direction)
+  whose four value bytes are the little-endian pool offset of its motion-path name; `0x80065E10` returns the
+  name. `clear_special_terrain_list` resets the fill level.
+- **GAME-01..08 and GFX-01..04** were not advanced in this pass. GFX-01..03 were already classified (see the
+  status table); GFX-04 and the GAME rows are runtime-behaviour tracks that need controlled Dolphin runs.
+
+Follow-up for the app (not done): name the portrait fields in `fe10_faces.py`, FGPT/RELD/`T  T` pool in
+`save_file_fe10.py` and the Saves page, label ItemData block 2 and PersonData tail +18 as unused, and apply the
+function names above in Ghidra.
