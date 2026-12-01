@@ -8,7 +8,7 @@ article_type: "tutorial"
 tags: ["Guide", "Modding app", "Limits", "Planning", "Verification"]
 aliases: []
 status: "draft"
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-01"
 sources: ["telliusmodding-source", "tellius-archive-research"]
 cms_collection: "modding"
 source_path: "modding/63-known-limits.md"
@@ -65,8 +65,8 @@ Apply the main boundaries. Each row links the lesson that shows it in the app:
 | Skills | 98 skills; effects tied to the skill's code | Edit or redistribute existing ones, or a reviewed code patch | [Understand, assign, and rebalance skills](18-skills.md) |
 | Terrain | 77 fixed terrain types | Reuse and edit; do not append | [Edit terrain rules and movement costs](19-terrain-types.md) |
 | Screens | No new world-map or base-screen structure | Reuse the existing structure | [Edit support, base, and world-map conversations](40-base-and-world-map-text.md) |
-| Map models | Retail map bodies: median 444 triangles, at most 853; no blended vertices | **Reduce** on import, or a simpler model | [Edit weapon and scenery models within budgets](54-model-budgets.md) |
-| Battle models | Largest retail: 8,840 triangles, 113 bones, 5,800 blended vertices | Stay near a retail model of the same kind | [Edit weapon and scenery models within budgets](54-model-budgets.md) |
+| Map models | Retail map bodies: median 444 triangles, at most 853 (Radiant Dawn: median 502, at most 1,280); no blended vertices | **Reduce** on import, or a simpler model | [Edit weapon and scenery models within budgets](54-model-budgets.md) |
+| Battle models | Largest retail: 8,840 triangles, 113 bones, 5,800 blended vertices (Radiant Dawn: 15,122 triangles, 260 bones, 13,822 blended vertices) | Stay near a retail model of the same kind | [Edit weapon and scenery models within budgets](54-model-budgets.md) |
 | Models | The importer's material subset; no skinned-bow import | Start from an export of the slot | [Round-trip a model through Blender safely](51-blender-round-trip.md) |
 | Presentation | The app's previews omit trails, particle colour and native timing | Preview for staging, Dolphin for the result | [Edit visual effects and particles](69-visual-effects.md) |
 | Sound Room | 64 tracks; their names share 979 bytes in `main.dol` | Repeat names, keep them short | [Edit the Sound Room, credits and in-game tutorials](73-sound-room-credits-tutorials.md) |
