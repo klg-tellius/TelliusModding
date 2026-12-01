@@ -122,6 +122,14 @@ Press **Reset** beside the field. The value returns to 4 and the card to *Vanill
 
 On Radiant Dawn, **Army phases** has the same four choices. The game writes the controllers at each chapter start from two places in its code, and both read the page's values. In the game, Enemy phase set to **No phase** made 1-1 go straight from the player's turn 1 to turn 2, without the bandits' phase. A chapter's script can still change the controllers during the chapter with `BMSetTanto`; no retail script does.
 
+The controls follow the army whose phase it is, as on Path of Radiance:
+
+- In an Enemy, Other or Partner phase played by you, that army's units are the ones that act. Your own units can only be looked at, the way you look at enemy units. The phase ends when that army has no unit left to move.
+- With the Player phase on **Computer**, your army gets the same computer play as the enemy. The computer pass the game normally runs in your phase uses the player side's own set of orders.
+- With the Partner phase played by you, the computer no longer moves the partner units you left after you end it.
+
+With the four settings left at their defaults the game behaves as before. These three changes have been checked against the code only, not yet in the game.
+
 Also on Radiant Dawn:
 
 - **Bandits do not destroy villages** (Map and camera). Radiant Dawn's looter AI looks for a village only for units with `SID_VILLAGEDESTROY`, which the Bandit class has. With this on, it never does.

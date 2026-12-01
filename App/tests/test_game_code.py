@@ -417,6 +417,35 @@ class RetailCatalogTests(unittest.TestCase):
         self.assertEqual((enemy.versions["RFEE01"][0].address, enemy.default, enemy.choices),
                          (routine.address + 8 + 3, 2, ("No phase", "Player", "Computer")))
 
+    def test_rd_army_phases_player_controls_follow_the_phase(self):
+        controls = CATALOG.entries["rd.phases.controller.player_controls"]
+        self.assertTrue(controls.internal)
+        self.assertEqual(sorted(controls.versions), ["RFEE01", "RFEJ01", "RFEP01"])
+        for army in ("player", "enemy", "other", "partner"):
+            self.assertIn(controls, CATALOG.entries[f"rd.phases.{army}"].requires)
+        edits = controls.versions["RFEE01"]
+        hooks = [e for e in edits if not 0x80001800 <= e.address < 0x80003000]
+        # the A button's category (lwz r3,0xF4(r3)), the player-phase and partner-phase AI starts
+        self.assertEqual([(e.address, e.original.hex()) for e in hooks],
+                         [(0x800529CC, "806300f4"), (0x80043104, "7fe3fb78"), (0x80043110, "2c1e0000")])
+        caves = {e.address: [int.from_bytes(e.patched[i:i + 4], "big") for i in range(0, len(e.patched), 4)]
+                 for e in edits if e not in hooks}
+        cat, player_at, partner_at = sorted(caves)
+        self.assertEqual([int.from_bytes(h.patched, "big") for h in hooks],
+                         [ppc.b(0x800529CC, cat), ppc.b(0x80043104, player_at), ppc.b(0x80043110, partner_at)])
+        category, player, partner = caves[cat], caves[player_at], caves[partner_at]
+        # army == current phase (0x803CAB49) -> category 3; a blue unit outside the player phase -> army 1's case
+        self.assertEqual(category[:5], [ppc.lwz(3, 0xF4, 3), ppc.lbz(0, 8, 3), ppc.lis(12, ppc.sext16(0x803D)),
+                                        ppc.lbz(12, ppc.sext16(0xAB49), 12), ppc.cmplw(0, 12)])
+        self.assertEqual([category[8], category[11], category[12]],
+                         [ppc.b(cat + 0x20, 0x800529FC), ppc.b(cat + 0x2C, 0x80052A10), ppc.b(cat + 0x30, 0x800529D4)])
+        # player phase on Computer -> the full AI (0x8004314C); otherwise retail's mode-8 pass (0x80043130)
+        self.assertEqual(player[:2] + player[3:], [ppc.lbz(0, 0x14, 29), ppc.cmplwi(0, 2),
+                                                   ppc.b(player_at + 0xC, 0x8004314C), ppc.b(player_at + 0x10, 0x80043130)])
+        # partner phase on Player -> mode 8; otherwise retail's cmpwi r30,0 and its beq
+        self.assertEqual(partner[:2] + partner[3:], [ppc.lbz(0, 0x17, 29), ppc.cmplwi(0, 1), ppc.b(partner_at + 0xC, 0x80043130),
+                                                     ppc.cmpwi(30, 0), ppc.b(partner_at + 0x14, 0x80043114)])
+
     def test_rd_entries_verify_on_the_retail_dol(self):
         import os
         files = os.environ.get("FE10_EXTRACTED_FILES")
