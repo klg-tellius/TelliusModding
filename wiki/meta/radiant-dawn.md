@@ -234,3 +234,4 @@ The European (`RFEP01`) and Japanese (`RFEJ01`) executables hold the same code a
 - [Wii disc banner](../formats/wii-banner.md): the channel title and animated banner the Wii Menu shows.
 - [Event Scripts (Radiant Dawn)](../formats/rd-event-scripts.md): the chapter scripts, their new instructions and triggers, and the flag table.
 - [Script Functions (Radiant Dawn)](../systems/rd-script-functions.md): every native function a script can call.
+- [Laguz Transformation (Radiant Dawn)](../systems/rd-laguz-transformation.md): the two linked classes, the 0–30 gauge and the ×2 on six stats.
