@@ -8,6 +8,9 @@
 * AI1: deployments' AI: every chapter 1 bandit set to SEQ_NOMOVE; after the first enemy phase, how many moved.
 * BC1: Battle Cameras: the unit cameras' ``dist`` doubled (zdbx/camera.dbx); the attack's battle frames.
 * FT1: Fonts: Comic Sans imported over the talk font; the first talk window.
+* CI1 (RD): Class Introductions: every record's display time (+0x28) 300 -> 900 frames; the title screen's
+  Unit Profile demo timed from RAM (the E_IntroProc slot: +0x5C group, +0x5E record, +0x60 frame counter,
+  +0x62 limit).
 
 Most are screen comparisons with retail; every picture is kept, and the results table says how much moved.
 """
@@ -193,6 +196,87 @@ def fixture_talk_font(ctx):
     ctx.facts.update(change=f"Comic Sans over the talk font ({len(result.replaced)} glyphs replaced)")
 
 
+INTRO_FRAMES = 900
+
+
+def fixture_intro_time(ctx):
+    from fe_modding.formats import fe10_intro
+    from fe_modding.game_profile import files_root_of
+    path = files_root_of(ctx.project) / "FE10Intro.bin"
+    doc = fe10_intro.read_intros(path.read_bytes())
+    for entry in doc.entries:
+        entry.frames = INTRO_FRAMES
+    ctx.project.write_keeping_original(path, fe10_intro.build_intros(doc))
+    ctx.facts.update(change=f"every FE10Intro record's +0x28 set to {INTRO_FRAMES} (retail 300)")
+
+
+def _intro_slot(driver):
+    import struct
+    address, size = driver.build.process_pool
+    raw = driver.ram.read(address, size * 256)
+    for slot in range(256):
+        script, _pc, name = struct.unpack_from(">II12xI", raw, slot * size)
+        if script and driver.ram.cstring(name) == "E_IntroProc":
+            return address + slot * size
+    return None
+
+
+def play_intro_demo(driver, facts, seconds: float = 100.0):
+    """Leave the title alone until the Unit Profile demo starts, then sample its slot 10 times a second."""
+    import time
+    driver.until(lambda s: "E_IntroProc" in s.names, 8, policy=False, label="Unit Profile demo")
+    start, samples, last = time.time(), [], None
+    driver.snap("demo_start")
+    while time.time() - start < seconds:
+        slot = _intro_slot(driver)
+        if slot is None:
+            samples.append((round(time.time() - start, 2), None))
+            if len(samples) >= 10 and all(row is None for _, row in samples[-10:]):
+                break                    # the demo ended (gone for a second)
+        else:
+            group, record, counter, limit = (driver.ram.u16(slot + 0x5C), driver.ram.u16(slot + 0x5E),
+                                             driver.ram.u16(slot + 0x60), driver.ram.u16(slot + 0x62))
+            row = (group, record - 0x10000 if record & 0x8000 else record, counter, limit)
+            if row[1] != (last or (0, None))[1]:
+                driver.snap(f"record_{row[1]:02d}")
+            last = row
+            samples.append((round(time.time() - start, 2), row))
+        time.sleep(0.1)
+    driver.snap("demo_end")
+    return {"samples": samples, "shot": ""}
+
+
+def _dwell(obs):
+    """{record: (seconds on screen while its counter ran, highest counter, limit)} for records seen whole."""
+    runs, order = {}, []
+    for when, row in obs["samples"]:
+        if row is None:
+            continue
+        group, record, counter, limit = row
+        if record not in runs:
+            order.append(record)
+            runs[record] = [when, when, counter, limit]
+        runs[record][1] = when
+        runs[record][2] = max(runs[record][2], counter)
+    whole = order[1:-1]          # the first may be caught late, the last cut by the end of sampling
+    return {r: (round(runs[r][1] - runs[r][0], 1), runs[r][2], runs[r][3]) for r in whole}
+
+
+def judge_intro_time(mod, retail, facts):
+    m, r = _dwell(mod), _dwell(retail)
+    if not m or not r:
+        return False, f"too few whole records timed (mod {sorted(m)}, retail {sorted(r)})"
+    m_avg = sum(v[0] for v in m.values()) / len(m)
+    r_avg = sum(v[0] for v in r.values()) / len(r)
+    limits_ok = all(v[2] == INTRO_FRAMES for v in m.values()) and all(v[2] == 300 for v in r.values())
+    extra, expected = m_avg - r_avg, (INTRO_FRAMES - 300) / 60      # 60 frames a second; setup and fades
+    ok = limits_ok and abs(extra - expected) < 2.0                    # (about 6 s a class) stay the same
+    return ok, (f"{facts.get('change')}: per class {m_avg:.1f} s against retail {r_avg:.1f} s, {extra:+.1f} s "
+                f"(expected {expected:+.0f} s at 60 frames a second); "
+                f"limits read mod {sorted({v[2] for v in m.values()})}, retail {sorted({v[2] for v in r.values()})}; "
+                f"highest counters mod {sorted({v[1] for v in m.values()})}, retail {sorted({v[1] for v in r.values()})}")
+
+
 MAP = (0.0, 0.2, 1.0, 0.85)
 CHECKS = [
     Check("TT1", "por", "Terrain stats: Thicket's avoid shows in the terrain window", ["1.0 §2 Game Data Terrain (POR)"],
@@ -215,4 +299,7 @@ CHECKS = [
     Check("FT1", "por", "Fonts: an imported TrueType font draws the dialogue", ["1.0 §4 Fonts (POR)"],
           play=play_first_talk, judge=judge_screen((0.0, 0.6, 1.0, 1.0), 0.01, "talk window"),
           fixture=fixture_talk_font, start=START),
+    Check("CI1", "rd", "Class Introductions: each class shows three times longer (display time 900 frames)",
+          ["RD_UNDECODED FE10Intro +0x28"], play=play_intro_demo, judge=judge_intro_time, fixture=fixture_intro_time,
+          minutes=12),
 ]

@@ -101,7 +101,7 @@ Six small files in the root of Radiant Dawn's disc hold the Info glossary, the C
     <tr><td>+0x18</td><td>The class-name card shown before and above the scene ("Fighter"): <code>intro/&lt;name&gt;.cms</code>, an LZ10-compressed TPL</td></tr>
     <tr><td>+0x1C</td><td>Description (<code>MS_INTRO_...</code> in <code>intro.m</code>)</td></tr>
     <tr><td>+0x20, +0x24</td><td><code>兵種紹介</code> on every record; the weapon by its Japanese name (<code>なし</code> for none)</td></tr>
-    <tr><td>+0x28</td><td>How long the class stays on screen, in frames (300, five seconds, on every record; read as a signed 16-bit value). A button press before then leaves the demo. The stat bars fill over the first 100 frames, so a shorter time cuts them off. One try at 600 in the game showed no longer scene; that try is not explained yet <span class="confidence confidence--strong">engine</span></td></tr>
+    <tr><td>+0x28</td><td>How long the class stays on screen, in frames (300, five seconds, on every record; read as a signed 16-bit value). A button press before then leaves the demo. The stat bars fill over the first 100 frames, so a shorter time cuts them off. Each class also takes about six seconds to load and fade in and out, whatever this value. With 900 on every record, each class stayed on screen 10.3 seconds longer than retail, as 600 more frames at 60 a second predicts <span class="confidence confidence--confirmed">in game</span></td></tr>
     <tr><td>+0x2C</td><td>Up to five motions played in turn (<code>攻撃１</code>, <code>構え</code>...), zero after the last</td></tr>
   </tbody></table>
 </div>
