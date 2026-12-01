@@ -107,7 +107,7 @@ Press **Reset** beside the field. The value returns to 4 and the card to *Vanill
 | **Chapters** | Split chapters | **Count supports once in split chapters** |
 | **Combat rules** | The battle maths | critical multiplier, double-attack gap, Wrath bonus, single-roll hit, effectiveness multiplier, no crits, class critical multiplier (not in the Japanese build), no terrain bonus, Charisma and Horror bonus and range, support range and **Double support bonuses**, **Steal from faster units**, the weapon triangle's Hit and Atk |
 | **Experience and growth** | EXP formulas | Elite multiplier, Frac90 fraction, EXP and growth cap, promoted-class level bonus |
-| **Laguz transformation** | The gauge | gain per turn, drain per turn while transformed, gain and drain when struck, gauge size |
+| **Laguz transformation** | The gauge | gain per turn, drain per turn while transformed, gain and drain when struck, gauge size; on Radiant Dawn, the **Transformed stat multiplier** and **Halfshift stat multiplier** ([Laguz Transformation (Radiant Dawn)](../systems/rd-laguz-transformation.md)) |
 | **Skill activation** | Proc chances | for each of 15 skills: a scale (the chance formula times *n*/4) and a bonus added; the game caps the chance at 100 |
 | **Developer tools** | Debug menus and overlays | see [Use the game's debug menus](60-debug-menus.md) |
 | **Animation** | Battle scenes | **Animate ally and NPC battles**, **Animation speed** |

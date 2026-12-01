@@ -486,9 +486,33 @@ for _index, (_key, _name, _formula, _roll_site) in enumerate(_RD_NUMERIC_PROCS):
         (Field(_stub_address + 8, "imm16s", b"\x38\x63"),), "%", (_hook,))
 
 
-# Halfshift's special 1.5x path is shared by the stat accessors. Full
-# transformation uses separate integer shifts in every accessor and is not
-# exposed until all of those sites can be changed atomically.
+# Full transformation doubles Str/Mag/Skl/Spd/Def/Res with one
+# ``rlwinm r30,r30,1,0,30`` in each of the six stat getters (get_unit_strength
+# 0x8012386C ... get_unit_resistance 0x80123EF0). The value is
+# person base + level-up gains + ACTIVE class base, clamped to the active class
+# cap before and after; equipment/skill bonuses are added after it. The patch
+# swaps every shift for ``mulli r30,r30,N`` so all six change together. At 1x
+# a transformed unit gets only the beast class's own bases and caps (the
+# Path of Radiance model).
+_transform_multiplier_sites = (0x80123938, 0x80123A64, 0x80123B90,
+                               0x80123CBC, 0x80123E90, 0x80123FBC)
+_transform_multiplier = CATALOG.add(Patch(
+    "rd.laguz.transform_multiplier_hook", G_RD_LAGUZ, "Transformed stat multiplier hook",
+    "Internal: replaces the six fixed transformed-stat doublings with an editable integer multiply.",
+    {RFEE01: tuple(Edit(site, _raw("57DE083C"), _word(ppc.mulli(30, 30, 2)), wild=((2, 2),))
+                   for site in _transform_multiplier_sites)}, internal=True))
+_tunable(
+    "rd.laguz.transform_multiplier", G_RD_LAGUZ, "Transformed stat multiplier",
+    "Multiplies a fully transformed laguz's Str, Mag, Skl, Spd, Def and Res (vanilla 2). HP and Luck are never multiplied, "
+    "the result is still capped by the transformed class, and item or skill bonuses are added afterwards. "
+    "At 1 a transformed unit only gains what its beast class adds over the human class (bases, caps, movement), as in "
+    "Path of Radiance; raise the beast classes' bases to give each tribe its own transformation bonus. "
+    "The human class's bases are never multiplied, at any setting.",
+    2, 1, 4,
+    tuple(Field(site, "imm16s", b"\x1f\xde") for site in _transform_multiplier_sites),
+    "x", (_transform_multiplier,))
+
+# Halfshift's special 1.5x path is shared by the stat accessors.
 _tunable(
     "rd.laguz.halfshift_multiplier", G_RD_LAGUZ, "Halfshift stat multiplier",
     "Multiplier used for a Halfshifted laguz unit's transformed stat bonuses.",
