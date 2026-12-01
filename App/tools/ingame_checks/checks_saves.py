@@ -7,7 +7,9 @@ game loads it from the title, plays to 1-1's first player phase (units read from
 """
 from __future__ import annotations
 
-from .core import SWEEP_SAVES, Check
+import dataclasses
+
+from .core import SAVES, SWEEP_SAVES, Check
 from .ram_view import GameRam
 
 START_SAVE = SWEEP_SAVES["rd"] / "003_chapter02_FE10_US.dat"
@@ -128,6 +130,9 @@ def play_and_resave(driver, facts):
                       "skills": [names["skill"][s.skill_number] for s in u.skills],
                       "supports": list(u.support_points)})
     flags = record.script_flags()
+    obs["forged"] = [{"slot": c.slot, "item": names["item"][c.item_number - 1], "name": c.forged_name,
+                      "values": list(dataclasses.astuple(c.forge_values)) if c.forge_values else None}
+                     for c in record.convoy_items() if c.item_number and c.forged]
     obs["saved"] = {"file": saved.name, "units": units,
                     "convoy": [names["item"][c.item_number - 1] for c in record.convoy_items() if c.item_number],
                     "flag": flags[TEST_FLAG], "flag_off": flags[OFF_FLAG]}
@@ -246,3 +251,46 @@ def judge_flag_off(mod, retail, facts):
 
 CHECKS.append(_check("S9", "A cleared event flag stays clear through the game's own save", ["SAVE-02 flag off"],
                      edit_flag_off, judge_flag_off))
+
+
+# -- SAVE-03: an edited forged weapon loads and survives the game's own save ------------------------------------
+# No sweep save holds a forged weapon; the GameFAQs Endgame-era save does (file 4: C0407a's preparations,
+# 24 forged weapons in the convoy). Its slot-0 Hand Axe (Might +5, Hit +15, grey) gets a new name, four new
+# steps and a red colour, as Saves > Convoy writes them (update_forged_convoy_item).
+
+FORGE_SAVE = next((p for p in sorted(SAVES.glob("rd/**/gamefaqs_30509_FE10_US.dat"))), SAVES / "rd" / "gamefaqs_30509_FE10_US.dat")
+FORGE_FILE = 4
+FORGE_SLOT = 0
+FORGE_NAME = "Claude Axe"
+FORGE_VALUES = (7, 10, 3, 1, 255, 0, 0, 255)   # might, hit, critical, weight steps; red, green, blue, alpha
+
+
+def _forge_card(ctx, variant):
+    from fe_modding.formats import save_file_fe10 as sf
+    save = sf.SaveFile.from_bytes(FORGE_SAVE.read_bytes())
+    record = next(r for r in save.active_records() if r.logical_slot == FORGE_FILE)
+    if variant == "mod":
+        record.update_forged_convoy_item(FORGE_SLOT, name=FORGE_NAME, payload=sf.ForgePayload(*FORGE_VALUES))
+    # the play loop loads the first file: file 4's record goes in file 1's block, every other block empty (0xFF)
+    out = bytearray(save.to_bytes([record]))
+    built = record.build()
+    for other in save.records:
+        out[other.offset:other.offset + sf.BLOCK_SIZE] = b"\xff" * sf.BLOCK_SIZE
+    first = save.records[0]
+    out[first.offset:first.offset + sf.BLOCK_SIZE] = built
+    return {"FE10_US.dat": bytes(out)}
+
+
+def judge_forged(mod, retail, facts):
+    edited = [f for f in mod["forged"] if f["name"] == FORGE_NAME]
+    kept = [f for f in retail["forged"] if f["name"] == FORGE_NAME]
+    ok = len(edited) == 1 and edited[0]["values"] == list(FORGE_VALUES) and edited[0]["item"] == "IID_HANDAXE" \
+        and not kept and len(mod["forged"]) == len(retail["forged"])
+    got = edited[0] if edited else None
+    return ok, (f"re-saved convoy: {got['item'] + ' ' + repr(got['name']) + ' ' + str(got['values']) if got else 'no ' + repr(FORGE_NAME)}"
+                f" (set {FORGE_VALUES}); forged entries {len(mod['forged'])} edited / {len(retail['forged'])} retail")
+
+
+CHECKS.append(Check("S11", "rd", "An edited forged weapon (name, steps, colour) loads and survives the game's save",
+                    ["SAVE-03"], play=play_and_resave, judge=judge_forged, setup=_setup_for("0407a"),
+                    card=_forge_card, minutes=20))
