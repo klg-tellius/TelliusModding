@@ -21,6 +21,10 @@ written:
 | GFX-01 | Classified: particle emitter +0x0C has no reader in RFEE01 (no-reader) |
 | GFX-02 | Classified: `.gs` texture +2/+3 named, texture +6 and flag bits 0x2/0x4/0x8 have no reader |
 | GFX-03 | Classified: bone flag 0x2 selects the quaternion and the skin matrix; nothing tests 0x4 |
+| DATA-01, DATA-03 | Closed: PersonData tail +18 and ItemData block 2 are copied by the loaders and never read (2026-12-01) |
+| TEXT-02 | `01 '='` closed as inert (2026-12-01); talk-window art composition still open |
+| GFX-05 | Closed: portrait +0x20..+0x2E and the Sound Room word named from their readers (2026-12-01) |
+| SAVE-04 | Closed: FGPT forge experience, RELD Path of Radiance support carry-over, `T  T` rolling-rock path pool (2026-12-01) |
 
 Byte coverage of the three discs (HOME Menu and `client.bin` out of scope; the two `.brsar` sound archives are now measured too, with no open byte): RFEE01 12.4 KB, RFEP01
 15.2 KB, RFEJ01 11.8 KB left (0.0006 % each), listed at the end of this file. Path of Radiance, same
@@ -435,7 +439,7 @@ a file that has one gets it counted open. `tests/test_fe10_audio.py` checks the 
 ## 2026-12-01: Phase 7 research backlog, static pass
 
 Traced in RFEE01 `main.dol` from a full decompilation of the Ghidra project (11,018 functions) plus raw scans of
-the DOL. Nothing here was checked in Dolphin. No app code or Ghidra names have been changed yet.
+the DOL. Nothing here was checked in Dolphin. The app and the Ghidra project carry the names (see the end).
 
 - **DATA-01 (no reader).** `build_person_data_table` (`0x80109DF8`) copies tail +18 to `PersonDataRuntime +0x20`
   and nothing reads it: no load of +0x20 follows a unit's character pointer (`Unit +0xEC`, 0 hits; the same scan
@@ -477,6 +481,12 @@ the DOL. Nothing here was checked in Dolphin. No app code or Ghidra names have b
 - **GAME-01..08 and GFX-01..04** were not advanced in this pass. GFX-01..03 were already classified (see the
   status table); GFX-04 and the GAME rows are runtime-behaviour tracks that need controlled Dolphin runs.
 
-Follow-up for the app (not done): name the portrait fields in `fe10_faces.py`, FGPT/RELD/`T  T` pool in
-`save_file_fe10.py` and the Saves page, label ItemData block 2 and PersonData tail +18 as unused, and apply the
-function names above in Ghidra.
+In the app: `fe10_faces.FaceRecord` names the portrait fields (same names as Path of Radiance's
+`fe9_portraits` for +0x20..+0x27, plus `ending_offset` and `library_face`; `with_fields`), and the RD
+portrait form edits them with Path of Radiance's controls. `SoundRoomEntry.set_scale` and the Sound Room
+editor's Scale % field. `save_file_fe10`: `forge_experience`/`set_forge_experience` (FGPT),
+`RuntimeRelation.por_rank` (RELD), `TacticalTableState.rock_path` and `ROLLING_ROCK` (`T  T`); the RD Saves
+page shows forge experience on Overview, the carried-over pairs in the summary and a rock's path on Map
+objects. On the 60 active records of the save corpus RELD values are only 1-3 and the one filled pool
+(chapter sweep save 31) holds `2222222`-style paths, its rock record pointing at `22222222`. FE10Data's
+tail +18 and item block 2 are labelled "copied, never read".

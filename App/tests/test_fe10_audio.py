@@ -294,3 +294,13 @@ class RadiantDawnAudioCorpusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoundRoomScaleTests(unittest.TestCase):
+    def test_scale_is_the_high_half(self):
+        entry = soundroom.SoundRoomEntry("RID_X", 0, 0, 0x00640007)
+        self.assertEqual(entry.scale, 100)
+        entry.set_scale(59)
+        self.assertEqual(entry.extra_word, 0x003B0007)
+        with self.assertRaises(soundroom.SoundRoomError):
+            soundroom.SoundRoomEntry("RID_X").set_scale(100)

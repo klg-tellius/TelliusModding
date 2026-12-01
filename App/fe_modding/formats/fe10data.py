@@ -11,9 +11,8 @@ exactly at the next table's symbol for every table of the retail US file, which 
 layouts are held to (``test_fe10data``).
 
 Field names follow what the retail data and executable readers establish. Reserved and padding
-bytes are named as such; the one optional payload whose semantics cannot be recovered from the
-retail file remains exposed as raw bytes. ``FIELD_NOTES`` records the evidence behind less obvious
-names.
+bytes are named as such; the item's second optional block, which the game copies and never reads,
+remains exposed as raw bytes. ``FIELD_NOTES`` records the evidence behind less obvious names.
 
 Editing:
 
@@ -25,7 +24,9 @@ Editing:
   :func:`delete_bytes`). A skill's two condition lists live outside the record; a new list is
   appended to the data section and the skill repointed.
 * :func:`set_item_bonuses` and :func:`set_item_extra` add, change or remove an item's two optional
-  blocks. The second is preserved as an opaque eight-byte payload because no retail record uses it.
+  blocks. The second is an eight-byte payload no retail record has: the loader (0x8010A958) copies
+  it to ItemDataRuntime +0x2D..+0x34 and nothing in RFEE01 reads those bytes, so it is kept as raw
+  bytes with no effect in game.
 
 All offsets in this module are absolute file offsets of the decompressed container; pointer values
 are data-relative (``HEADER_SIZE`` less), as everywhere in :mod:`fe8data`.
@@ -97,7 +98,7 @@ CHARACTER_TAIL = (
                     ("gauge_battle_transformed", "Gauge per battle (transformed)")), "Laguz gauge")
     + _stats("bonus", "s8", "Stats over class bases")
     + _bytes("s8", (("bonus_weight", "Wt"),), "Stats over class bases")
-    + _bytes("u8", (("reserved_t18", "Reserved (copied, no reader found)"),), "Unit")
+    + _bytes("u8", (("reserved_t18", "Reserved (copied, never read)"),), "Unit")
     + _stats("growth", "u8", "Growth rates (%)")
     + _bytes("u8", (("padding_t27", "Padding"),), "Unit")
 )
@@ -188,8 +189,9 @@ FIELD_NOTES = {
                       "(255) picks a random step.",
     "extra_skill": "One more skill given to the unit after the skill list (none in the retail data).",
     "unused_01": "Not copied by the loader.",
-    "reserved_t18": "Zero in all 461 retail records. The loader copies it to PersonDataRuntime +0x20, but no "
-                    "reader of that runtime field was found.",
+    "reserved_t18": "Zero in all 461 retail records. The loader copies it to PersonDataRuntime +0x20 and "
+                    "nothing reads it (checked through the unit's character pointer, the support partner, "
+                    "the number lookup and the table itself): no effect in game.",
     "weight": "Base weight of the class; a unit's weight is this plus its personal weight (0x8012401c).",
     "weight_kind_1": "Two (kind, weight) parts added to the unit's weight for its mounted total (0x80124144). "
                      "Retail kinds: 1 armour and gear, 2 horse, 3 pegasus, 4 wyvern, 6 beast, 7 dragon, 8 bird, "
@@ -480,7 +482,7 @@ def _read_item_with(data: bytes, index: int, at: int, fixed) -> Record:
 
 def _bonus_blocks_size(flags: int) -> int:
     """Bytes the optional blocks after an item's lists take: the 10-byte stat block (bit 0), an 8-byte block
-    no retail item has (bit 1), then padding to a word."""
+    no retail item has and the game never reads (bit 1), then padding to a word."""
     size = (len(BONUS_NAMES) if flags & 1 else 0) + (8 if flags & 2 else 0)
     return size + -size % 4
 
@@ -754,7 +756,7 @@ def set_item_bonuses(data: bytes, index: int, bonuses: Optional[Sequence[int]]) 
 
 
 def set_item_extra(data: bytes, index: int, extra: Optional[bytes]) -> bytes:
-    """Set or remove ItemData optional-block bit 1's opaque eight-byte payload."""
+    """Set or remove ItemData optional-block bit 1's eight-byte payload (copied by the loader, never read)."""
     rec = record(data, "item", index)
     return _set_item_optional_blocks(data, index, rec.bonuses, extra)
 

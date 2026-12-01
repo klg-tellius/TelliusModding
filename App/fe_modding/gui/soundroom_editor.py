@@ -113,6 +113,15 @@ class SoundRoomEditor(EditorPanel):
             box.grid(row=1, column=column * 2 + 1, sticky="w", padx=(6, 0), pady=(6, 0))
             box.bind("<Return>", lambda e: self._apply_form())
             box.bind("<FocusOut>", lambda e: self._apply_form())
+        ttk.Label(form, text="Scale %").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self._scale_var = tk.StringVar()
+        self._scale_box = ttk.Spinbox(form, textvariable=self._scale_var, from_=1, to=1000, increment=5, width=7,
+                                      command=self._apply_form)
+        self._scale_box.grid(row=2, column=1, sticky="w", padx=(6, 0), pady=(6, 0))
+        self._scale_box.bind("<Return>", lambda e: self._apply_form())
+        self._scale_box.bind("<FocusOut>", lambda e: self._apply_form())
+        ttk.Label(form, text="Radiant Dawn: 100 is the picture's own size", style="Muted.TLabel").grid(
+            row=2, column=2, columnspan=4, sticky="w", padx=(12, 0), pady=(6, 0))
         place = ttk.Frame(form)
         place.grid(row=1, column=4, columnspan=2, sticky="w", padx=(16, 0), pady=(6, 0))
         for text, where in (("Top-left", "origin"), ("Centre", "centre")):
@@ -207,6 +216,9 @@ class SoundRoomEditor(EditorPanel):
             self._name_var.set(entry.name if entry else "")
             self._x_var.set(str(entry.x) if entry else "")
             self._y_var.set(str(entry.y) if entry else "")
+            scale = entry.scale if entry else None
+            self._scale_var.set("" if scale is None else str(scale))
+            self._scale_box.config(state="normal" if scale is not None else "disabled")
         finally:
             self._loading = False
         self._draw()
@@ -220,10 +232,13 @@ class SoundRoomEditor(EditorPanel):
             x, y = int(self._x_var.get()), int(self._y_var.get())
             if not (-0x8000 <= x < 0x8000 and -0x8000 <= y < 0x8000):
                 raise ValueError
+            scale = int(self._scale_var.get()) if entry.extra_word is not None else None
+            if scale is not None and not 1 <= scale < 0x8000:
+                raise ValueError
             name.encode(soundroom.ENCODING)
         except (ValueError, UnicodeEncodeError):
-            messagebox.showerror("Invalid value", "X and Y must be whole numbers from -32768 to 32767, and the "
-                                 "name must be Shift-JIS text.", parent=self)
+            messagebox.showerror("Invalid value", "X and Y must be whole numbers from -32768 to 32767, the scale "
+                                 "a whole percentage from 1, and the name must be Shift-JIS text.", parent=self)
             self._show_entry()
             return
         if not name:
@@ -235,8 +250,14 @@ class SoundRoomEditor(EditorPanel):
                                  parent=self)
             self._show_entry()
             return
+        changed = False
+        if scale is not None and scale != entry.scale:
+            entry.set_scale(scale)
+            changed = True
         if (name, x, y) != (entry.name, entry.x, entry.y):
             entry.name, entry.x, entry.y = name, x, y
+            changed = True
+        if changed:
             self._changed()
 
     def _place(self, where: str) -> None:
