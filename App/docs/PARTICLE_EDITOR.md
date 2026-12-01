@@ -32,11 +32,15 @@ registry flags and chain links, whole-pack replacement, individual `.g`/`.gs`/
 
 ## Particle size
 
-The emitter's draw mode (draw flags, low three bits) decides which field sizes its particles: mode 1 uses
-the mode 1 scale, mode 2 (lines) the mode 2 scale, and mode 4 (billboards) the initial S/T scale. On mode 4,
-scale S and scale T curves (channels 8 and 9) replace the initial S/T every frame, so with those curves present
-only the curves resize the particles. Checked in Dolphin on Radiant Dawn's Light (in-game checks VX1s and
-VX1r). The emitter's help line says which case applies (`particle_editor.size_source`).
+Every frame the particle update (RFEE01 `0x800158FC`) resets each particle's S and T to the emitter's start
+value (mode 1: +0x0E for both; mode 2: +0x12 for both; modes 4 and 5: +0x16 and +0x18; other modes 1.0;
+raw / 64), then the stage's curves overwrite them in order: channel 3 sets both, 8 sets S, 9 sets T. The
+draw dispatcher (`0x80017B08`) uses them per mode: 1 points (GX point size S x 6, so S pixels wide; T
+unused), 2 lines (from the particle back along velocity x S; T unused), 4 billboards (a quad S wide and
+T tall), 5 trails (ribbon S wide through the last T positions, 2 to 32); modes 0, 3, 6, 7 are not drawn.
+Retail: RD has 29 mode-1, 85 mode-2, 792 mode-4 and 11 mode-6 emitters (754 mode-4 ones with S/T curves),
+PoR 42 mode-2 and 532 mode-4; no mode 5 and no channel-3 curve on either disc. Light's emitter was checked
+in Dolphin (VX1s/VX1r). The emitter's help line says which case applies (`particle_editor.size_source`).
 
 ## Current limits
 

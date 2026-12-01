@@ -199,14 +199,19 @@ class ParticleEditTests(unittest.TestCase):
 
     def test_size_source_follows_the_draw_mode_and_scale_curves(self):
         data = sample_ga()                      # mode 4, one velocity X curve
-        self.assertEqual(particle_editor.size_source(data, 0), "Size: the initial S/T scale.")
+        self.assertTrue(particle_editor.size_source(data, 0).startswith("Size: the initial S/T scale. Billboards"))
         for index in (0,):
             data = particle_editor.edit_curve(data, 0, index, channel=8)
         self.assertIn("scale S curve replaces", particle_editor.size_source(data, 0))
         data = particle_editor.add_curve(data, 0, 0, 9)
         self.assertIn("replace the initial S/T scale", particle_editor.size_source(data, 0))
+        common = particle_editor.edit_curve(sample_ga(), 0, 0, channel=3)
+        self.assertIn("common scale curve, which replace", particle_editor.size_source(common, 0))
         line = particle_editor.edit_emitter(sample_ga(), 0, draw_flags=2)
         self.assertIn("mode 2 scale", particle_editor.size_source(line, 0))
+        self.assertIn("T is unused", particle_editor.size_source(line, 0))
+        hidden = particle_editor.edit_emitter(sample_ga(), 0, draw_flags=6)
+        self.assertIn("not drawn", particle_editor.size_source(hidden, 0))
 
 
 if __name__ == "__main__":
