@@ -369,7 +369,9 @@ def replace_image(tpl_bytes: bytes, image_index: int, new_image: "Image.Image") 
     new_image is resized (stretched, not cropped) to the target slot's exact
     width/height, then re-encoded in whatever format that slot already uses:
 
-    - CMPR: encoded fresh (encode_cmpr()), full RGB color range.
+    - CMPR: encoded fresh (encode_cmpr()), full RGB color range; pixels
+      with alpha below 128 stay transparent (CMPR's 1-bit alpha, the
+      cut-outs of the battle-model textures).
     - C8 (palette-indexed): new_image's pixels are nearest-color-matched
       into the slot's *existing* palette, which is NOT regenerated. This
       isn't a shortcut - portrait files store one palette shared by every
@@ -405,7 +407,7 @@ def _encode_level(tpl_bytes: bytes, info: TplImageInfo, rgba: "Image.Image") -> 
     """``rgba`` (already at the level's size) encoded in ``info``'s format;
     palette formats use the slot's existing palette."""
     if info.format == FORMAT_CMPR:
-        return encode_cmpr(rgba.convert("RGB"))
+        return encode_cmpr(rgba.convert("RGBA"))
     if info.format == FORMAT_C8:
         return encode_palette_indexed(rgba, _read_palette(io.BytesIO(tpl_bytes), info.palette_offset))
     if info.format == FORMAT_C4:

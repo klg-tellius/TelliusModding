@@ -5,6 +5,11 @@ Each release's full notes are on the
 notes of the release being prepared are in [release/RELEASE-NOTES.md](release/RELEASE-NOTES.md).
 Version numbers come from `App/fe_modding/__init__.py`.
 
+## Unreleased
+
+- Fixed: replacing a CMPR texture image (texture import, icon cells) made its cut-out
+  pixels opaque; the 1-bit alpha of battle-model textures (hair, lace, fringes) is now kept.
+
 ## v1.0.0.1
 
 Tellius Patcher fixes.

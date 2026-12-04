@@ -113,6 +113,58 @@ class MipWriteTests(unittest.TestCase):
 EXTRACTED = os.environ.get("FE9_EXTRACTED_FILES")
 
 
+class CmprAlphaTests(unittest.TestCase):
+    """CMPR keeps its 1-bit alpha through replace_image and replace_region:
+    battle-model textures cut out hair, fringes and lace with it."""
+
+    @staticmethod
+    def _cut_out(size: int = 16) -> Image.Image:
+        image = _gradient(size, size)
+        image.paste((0, 0, 0, 0), (0, 0, size // 2, size // 2))
+        return image
+
+    @staticmethod
+    def _transparent(image: Image.Image) -> np.ndarray:
+        return np.asarray(image.convert("RGBA"))[..., 3] < 128
+
+    def test_replace_image_keeps_cut_outs(self):
+        data = tpl.build_tpl([(_gradient(16, 16), tpl.FORMAT_CMPR)])
+        patched = tpl.replace_image(data, 0, self._cut_out())
+        got = tpl.read_tpl_images(io.BytesIO(patched))[0]
+        np.testing.assert_array_equal(self._transparent(got), self._transparent(self._cut_out()))
+
+    def test_replace_image_opaque_stays_opaque(self):
+        data = tpl.build_tpl([(_gradient(16, 16), tpl.FORMAT_CMPR)])
+        patched = tpl.replace_image(data, 0, _gradient(16, 16).convert("RGB"))
+        self.assertFalse(self._transparent(tpl.read_tpl_images(io.BytesIO(patched))[0]).any())
+
+    def test_replace_image_mips_keep_cut_outs(self):
+        data = tpl.build_tpl([(_gradient(16, 16), tpl.FORMAT_CMPR)], mip_count=1)
+        patched = tpl.replace_image(data, 0, self._cut_out())
+        base, mip = tpl.read_mip_levels(patched, 0)
+        self.assertTrue(self._transparent(base)[:8, :8].all())
+        self.assertTrue(self._transparent(mip)[:4, :4].all())
+        self.assertFalse(self._transparent(mip)[4:, 4:].any())
+
+    def test_replace_region_keeps_cut_outs(self):
+        data = tpl.build_tpl([(_gradient(16, 16), tpl.FORMAT_CMPR)])
+        cell = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+        patched = tpl.replace_region(data, 0, (8, 8, 16, 16), cell)
+        mask = self._transparent(tpl.read_tpl_images(io.BytesIO(patched))[0])
+        self.assertTrue(mask[8:, 8:].all())
+        self.assertFalse(mask[:8].any() or mask[:, :8].any())
+
+    @unittest.skipUnless(EXTRACTED and (Path(EXTRACTED) / "zu" / "bsm1" / "bsm1.tpl").is_file(),
+                         "needs the extracted PoR files (FE9_EXTRACTED_FILES)")
+    def test_vanilla_battle_texture_round_trip_keeps_its_mask(self):
+        data = (Path(EXTRACTED) / "zu" / "bsm1" / "bsm1.tpl").read_bytes()
+        for i, image in enumerate(tpl.read_tpl_images(io.BytesIO(data))):
+            want = self._transparent(image)
+            self.assertTrue(want.any(), "bsm1.tpl has cut-outs")
+            got = tpl.read_tpl_images(io.BytesIO(tpl.replace_image(data, i, image)))[i]
+            np.testing.assert_array_equal(self._transparent(got), want)
+
+
 @unittest.skipUnless(EXTRACTED, "set FE9_EXTRACTED_FILES to an extracted files/ directory")
 class VanillaMipTests(unittest.TestCase):
     @classmethod
