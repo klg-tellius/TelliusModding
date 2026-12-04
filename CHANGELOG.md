@@ -7,6 +7,17 @@ Version numbers come from `App/fe_modding/__init__.py`.
 
 ## Unreleased
 
+- Content packs (`.tcontent`): export items (with their names, icons, effects, battle
+  tables and cameras, and the characters and classes they lead to) from one project and
+  install them into another that has its own changes; conflicts are previewed and settled
+  (skip, overwrite, rename), icon numbers are allocated, and an installed pack can be
+  updated or removed. Path of Radiance and Radiant Dawn. Recipes rebuild ported, merged
+  or recoloured effects from the installer's own discs.
+- Radiant Dawn spell effects in Path of Radiance: `formats/effect_port.py` converts a Radiant
+  Dawn effect pack (events, sounds, draw modes, particles, bone numbering);
+  `formats/effect_merge.py` mixes two packs into one spell; `recolor_effect_pack` copies a
+  pack in another colour. Rewriting a `.ga` now moves its particle table's pointers, which
+  froze the battle on a grey screen.
 - Fixed: replacing a CMPR texture image (texture import, icon cells) made its cut-out
   pixels opaque; the 1-bit alpha of battle-model textures (hair, lace, fringes) is now kept.
 

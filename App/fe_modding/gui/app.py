@@ -103,6 +103,9 @@ class MainWindow(tk.Tk):
         file_menu.add_command(label="Close Project", command=self._close_project)
         file_menu.add_separator()
         file_menu.add_command(label="Apply patch to a disc...", command=lambda: ApplyPatchDialog(self))
+        file_menu.add_command(label="Export content pack...", command=self._export_content)
+        file_menu.add_command(label="Install content pack...", command=self._install_content)
+        file_menu.add_command(label="Installed content packs...", command=self._installed_content)
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self._on_app_close)
         menubar.add_cascade(label="File", menu=file_menu)
@@ -212,6 +215,40 @@ class MainWindow(tk.Tk):
             self._shell.set_status("Could not save " + ", ".join(failed))
         else:
             self._shell.set_status("Saved " + ", ".join(saved))
+
+    def _export_content(self) -> None:
+        if self._project is None:
+            messagebox.showinfo("No project", "Open a project to export content from.", parent=self)
+            return
+        from .content_dialog import ExportContentDialog
+        ExportContentDialog(self, self._project)
+
+    def _install_content(self) -> None:
+        if self._project is None or self._shell is None:
+            messagebox.showinfo("No project", "Open the project to install the pack into.", parent=self)
+            return
+        if not self._shell.confirm_unsaved(" and installing a pack writes the project's files",
+                                           "install anyway (the changes are lost)."):
+            return
+        from .content_dialog import InstallContentDialog
+        InstallContentDialog(self, self._project, self._reload_after_content)
+
+    def _installed_content(self) -> None:
+        if self._project is None or self._shell is None:
+            messagebox.showinfo("No project", "Open the project first.", parent=self)
+            return
+        if not self._shell.confirm_unsaved(" and removing a pack writes the project's files",
+                                           "continue anyway (the changes are lost)."):
+            return
+        from .content_dialog import InstalledPacksDialog
+        InstalledPacksDialog(self, self._project, self._reload_after_content)
+
+    def _reload_after_content(self) -> None:
+        """Read the project back after a content pack changed its files, and return to the same page."""
+        route = self._shell.route if self._shell is not None else None
+        self._activate_project(ModProject.load(self._project.directory))
+        if self._shell is not None and route is not None and route != ("home",):
+            self._shell.navigate(route)
 
     def _reload_project(self) -> None:
         """Read the project back from disk (after editing its files outside the app) and
