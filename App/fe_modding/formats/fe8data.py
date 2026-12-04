@@ -439,7 +439,7 @@ ITEM_PROPERTY_TOKENS = {
     "humanonly": "Only beorc can use it",
     "beastonly": "Only laguz can use it",
     "knightonly": "Only knights can use it (not used in vanilla)",
-    "shootonly": "Vanilla: Double Bow, Longbow",
+    "shootonly": "Requires SID_SHOOT (Archer, Sniper; Longbow, Double Bow)",
     "eqA": "Requires SID_EQ_A (Rolf's Bow)",
     "eqB": "Requires SID_EQ_B (Amiti)",
     "eqC": "Requires SID_EQ_C (Laguz Band)",

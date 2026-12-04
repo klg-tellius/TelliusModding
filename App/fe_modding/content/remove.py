@@ -19,6 +19,7 @@ from typing import Any, Optional
 from ..game_files import files_of
 from . import install as I
 from . import ops as O
+from . import ops_code
 from .pack import Pack, PackError, read_pack, sha1
 
 RESTORED, REVERTED, KEPT = "restored", "reverted", "kept"
@@ -110,9 +111,10 @@ def _sha(data: Optional[bytes]) -> Optional[str]:
 
 def _op_of(pack: Pack, record: dict[str, Any], entry: dict[str, Any]) -> O.Op:
     index = entry.get("index")
-    if index is None or not 0 <= index < len(pack.ops):
+    ops = ops_code.effective_ops(pack)
+    if index is None or not 0 <= index < len(ops):
         raise PackError("the pack's copy has no such operation")
-    spec = O.rename_values(pack.ops[index], record.get("renames", {})) if record.get("renames") else pack.ops[index]
+    spec = O.rename_values(ops[index], record.get("renames", {})) if record.get("renames") else ops[index]
     op = O.build_op(O.resolve_refs(spec, record.get("allocations", {})), index, pack.game)
     op.pack = pack
     if op.kind != entry["kind"] or op.target != entry["target"]:

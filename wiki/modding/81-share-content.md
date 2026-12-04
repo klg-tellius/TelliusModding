@@ -201,7 +201,9 @@ for Radiant Dawn packs yet: the preview refuses them by name.
 - Packs move data between projects; whether the result plays is for the game to show: build and play it
   ([Set up Dolphin and build the game](04-dolphin-setup.md)).
 - Exporting starts from items in the app; characters, classes and skills follow from them (an item's users are not
-  followed). Code mods (`main.dol`) are not part of a pack.
+  followed). Code mods (`main.dol`) are not part of a pack, with one exception: a Path of Radiance pack whose items
+  carry a rule (who may wield them) also installs the item-rules hook in `main.dol`, since the game ignores the
+  rules without it. Removing the pack takes the hook out again when no other item has a rule.
 - `effect.port_rd` and `effect.merge` need an app version with the Radiant Dawn effect port.
 
 ## Related tutorials and references

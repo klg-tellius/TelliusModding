@@ -24,7 +24,7 @@ from typing import Any, Optional
 from ..game_files import LegacyFiles, files_of
 from ..games import Game
 from . import ops as O
-from . import ops_battle, ops_rd, ops_records, recipes  # noqa: F401 - register their operations
+from . import ops_battle, ops_code, ops_rd, ops_records, recipes  # noqa: F401 - register their operations
 from .pack import Pack, PackError, sha1, write_pack
 
 RECORD_FILE = "installed_packs.json"
@@ -118,7 +118,8 @@ def prepare(project, pack: Pack, resolutions: Optional[dict[str, str]] = None, *
     if problems:
         return InstallPlan(pack, items, problems, {}, renames)
 
-    specs = [(i, O.rename_values(spec, renames) if renames else spec) for i, spec in enumerate(pack.ops)]
+    ops = ops_code.effective_ops(pack)      # + the main.dol hook a rule needs to do anything in game
+    specs = [(i, O.rename_values(spec, renames) if renames else spec) for i, spec in enumerate(ops)]
     specs.sort(key=lambda item: item[1].get("kind") not in O.ALLOCATING)  # stable: allocations first
     try:
         for i, spec in specs:
