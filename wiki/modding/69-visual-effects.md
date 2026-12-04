@@ -179,6 +179,31 @@ The Visual effects page lists Radiant Dawn's effects from `FE10Effect.cms` and w
 
 The model viewer's event dialog and the Blender round trip carry the same events: the glTF export writes them to the animation's `fe10_events` extra, and the import writes them back and keeps the rest of the footer (tracks, particles) of the animation it replaces.
 
+### Use a Radiant Dawn effect in Path of Radiance
+
+A Radiant Dawn pack's `.tpl` loads in Path of Radiance as it is; its `.ga`, `.g` and `.gs` need converting, which `formats/effect_port.py` does (`port_fe10_effect_pack`, no page yet):
+
+| Radiant Dawn | Path of Radiance | Conversion |
+| --- | --- | --- |
+| Footer slot 5, events | Slot 0 | Codes 0 (blow lands) and 1 (miss) kept; code `0x11` (jump to the target) added at frame 0, since Radiant Dawn places a spell on its target itself; code 5 written as 55 on battle-scene (`EID_K_`) effects and dropped on map effects; other codes and every parameter dropped |
+| Sound codes (1000 and up) | Same numbering | Codes missing from Path of Radiance's `gcfesnd.bin` (all dark magic cues, 1203–1209 and 2220–2225) replaced by thunder or Resire cues |
+| Slot 6 alpha, slot 7 colour | Slots 1 and 2 | Copied |
+| Slot 13 particles | Slot 8 | Copied, file-absolute pointers moved |
+| Slot 0 bone visibility | — | Baked into scale curves of the bone (zero while hidden) |
+| Slots 8–12, 14, 15 (texture translate, rotate, scale, extra colour) | — | Dropped: no Path of Radiance effect reads them |
+| `.g` bone numbering at `+0xEC` (index × 16) | Plain index | Renumbered |
+| `.gs` material word at `+4` (u16): draw mode. Blend in `0xE000`: `0x2000` additive, `0x4000` subtractive, `0x6000`/`0x8000`/`0xA000` colour-multiply modes, none = alpha-blended; depth in `0x30`: `0x20` no depth test or write. Shapes and particle emitters both draw with their material's mode | Material flags: `0x4000` takes the callback path, which binds no texture when no callback is attached; `0x1` changes the TEV order. Draw mode comes from shape flags (`0x40` additive, `0x80` subtractive, `0x100` no depth) and from the particle emitter's draw flags at `+6` (`0x1000` additive, `0x2000` subtractive, `0x4000` no depth) | Material word cleared; its mode set as shape flags on every shape and as draw flags on every particle emitter that uses the material. The multiply modes have no Path of Radiance flag (none of the dark magic packs uses them) |
+
+Without the `.gs` step, materials with `0x4000` (the dark "hole" and "face" parts of Worm and Carreau) draw as flat squares. Without the particle step, additive sparks, whose images (CMPR) have a black background and no transparency, draw as dark squares (both seen in Dolphin on Carreau).
+
+To give two items the same spell in different colours, `recolor_effect_pack` copies a Path of Radiance pack under a new name with every coloured texel, material colour and colour-track key set to one hue; greys stay grey, and grey (`I4`/`I8`/`IA4`/`IA8`) textures take the new colour from their material.
+
+To mix two spells into one, `formats/effect_merge.py` (`merge_effect_packs`) adds a second pack's bones, meshes, materials, textures, bone animation and material tracks to a first pack, after renumbering them, and can delay the second one so both blows land on the same frame. The first pack keeps its events, particles and length. The particle table holds file offsets, so any rewrite of a `.ga` that moves it must move them as well (`animation.relocate_particle_table`): left pointing at the old place, the battle hangs on a grey screen as the spell starts (seen in Dolphin).
+
+The new effect then needs a registry record (flags copied from a Path of Radiance effect of the same kind), an item **Effect** for the map and a **Battle Weapons** `effectId` for the battle scene. A new tome also needs its two magic cameras, `<NAME>_at0` and `<NAME>_at1` in `xcam/magic/cam.cmp`.
+
+<span class="confidence confidence--plausible">plausible</span> The draw-mode bits come from both games' code (Radiant Dawn `0x800186C8`; Path of Radiance `draw_gs_shape_list` `0x8006C2A4` and the particle drawer at `0x8014E954`, US discs). Material bits `0x1000`, `0x0400` and `0x0008`, which Radiant Dawn sets on most effect materials, are not decoded. The code 55 and `0x11` choices, the replaced sounds and Radiant Dawn's mode-1 (point) particles, which no Path of Radiance effect uses, are untested in game; the dropped texture tracks make scrolling textures stand still.
+
 ## Related tutorials and references
 
 - Before: [Edit battle presentation](55-battle-presentation.md)

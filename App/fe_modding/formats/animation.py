@@ -424,6 +424,26 @@ def read_particle_stage(data: bytes, emitter: ParticleEmitterLayout, index: int)
                                first_curve, curve_count)
 
 
+PARTICLE_POINTER_FIELDS = (0, 0x20, 0x24, 0x28, 0x2C)  # emitter fields holding file-absolute offsets
+
+
+def relocate_particle_table(data: bytes, old_layout: ParticleTableLayout) -> bytes:
+    """``data`` (a rewritten ``.ga``) with the particle emitters' file-absolute pointers moved by as much
+    as footer slot 8 moved from ``old_layout``. Writing an animation copies the particle block as raw bytes,
+    so any change that shifts it (more curves, another footer) leaves the pointers aimed at the old place:
+    the engine then reads garbage and the battle hangs on a grey screen (seen in Dolphin, 2026-12-03)."""
+    out = bytearray(data)
+    footer = struct.unpack_from(">I", out)[0]
+    delta = struct.unpack_from(">I", out, footer + 8 * 4)[0] - old_layout.block_offset
+    if delta:
+        for emitter in old_layout.emitters:
+            record = emitter.record_offset + delta
+            for offset in PARTICLE_POINTER_FIELDS:
+                pointer = struct.unpack_from(">I", out, record + offset)[0]
+                struct.pack_into(">I", out, record + offset, pointer + delta)
+    return bytes(out)
+
+
 def read_particle_table_layout(data: bytes, block: int | None = None) -> ParticleTableLayout | None:
     """Read the confirmed portion of footer slot 8 from a whole ``.ga`` file.
 

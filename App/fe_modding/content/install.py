@@ -1,0 +1,269 @@
+"""Install a content pack into a project: check, preview, apply in one transaction, record.
+
+:func:`prepare` runs the pack against an in-memory copy of the files it touches and returns an
+:class:`InstallPlan`: one line per operation (add / change / skip / conflict / error), the problems that block the
+install, and the resulting file changes. Conflicts are settled with ``resolutions`` (target name -> ``"skip"``,
+``"overwrite"`` or ``"rename:<new name>"``; a rename also renames the pack's own references to the target) and
+:func:`prepare` is run again. :func:`install` commits the plan through :mod:`..project_transaction` and records it
+in ``installed_packs.json`` beside ``project.json`` (in the same transaction), which later installs, removal and
+updates read. Beside it, ``content_packs/<id>/`` keeps a copy of the pack and the bytes of every file before the
+pack changed it (:mod:`.remove` puts them back).
+
+Only references the pack *adds* are checked (an added item's name key and effects must exist once the pack is in):
+vanilla itself has dead keys (:data:`.graph.VANILLA_GAPS`).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from ..game_files import LegacyFiles, files_of
+from ..games import Game
+from . import ops as O
+from . import ops_battle, ops_rd, ops_records, recipes  # noqa: F401 - register their operations
+from .pack import Pack, PackError, sha1, write_pack
+
+RECORD_FILE = "installed_packs.json"
+BACKUP_DIR = "content_packs"
+GAME_OF = {"por": Game.PATH_OF_RADIANCE, "rd": Game.RADIANT_DAWN}
+RESOLUTIONS = ("skip", "overwrite", "rename:")
+
+
+@dataclass
+class PlannedOp:
+    op: O.Op
+    status: str
+    message: str = ""
+    resolution: Optional[str] = None
+    undo: dict[str, Any] = field(default_factory=dict)
+    renamed_from: Optional[str] = None
+    files: list[str] = field(default_factory=list)  # the files apply() changed
+
+    def line(self) -> str:
+        how = f" [{self.resolution}]" if self.resolution else ""
+        how += f" (renamed from {self.renamed_from})" if self.renamed_from else ""
+        return f"{self.status:8} {self.op.describe()}{how}" + (f": {self.message}" if self.message else "")
+
+
+@dataclass
+class InstallPlan:
+    pack: Pack
+    items: list[PlannedOp]
+    problems: list[str]
+    changes: dict[str, tuple[Optional[bytes], bytes]]
+    renames: dict[str, str]
+    allocations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: For an update: the removal of the installed version this plan starts from (see :func:`.remove.prepare_update`).
+    removal: Any = None
+    #: Files the plan deletes (an update whose new version no longer adds a file the old one added).
+    deletions: list[str] = field(default_factory=list)
+
+    @property
+    def conflicts(self) -> list[PlannedOp]:
+        return [i for i in self.items if i.status == O.CONFLICT and i.resolution is None]
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems and not self.conflicts and all(i.status != O.ERROR for i in self.items)
+
+    def summary(self) -> str:
+        lines = [f"{self.pack.title or self.pack.id} {self.pack.version}"]
+        lines += ["  " + item.line() for item in self.items]
+        lines += [f"  allocated @{ref}: {a['kind']} {a['number']}" for ref, a in self.allocations.items()]
+        lines += [f"  problem: {p}" for p in self.problems]
+        return "\n".join(lines)
+
+
+def backup_root(project, pack_id: str) -> Path:
+    return Path(project.directory) / BACKUP_DIR / pack_id
+
+
+def installed_packs(project) -> dict[str, Any]:
+    path = Path(project.directory) / RECORD_FILE
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _parse_resolution(value: str) -> str:
+    if value in ("skip", "overwrite") or (value.startswith("rename:") and len(value) > len("rename:")):
+        return value
+    raise PackError(f"A resolution is skip, overwrite or rename:<new name>, not {value!r}.")
+
+
+def prepare(project, pack: Pack, resolutions: Optional[dict[str, str]] = None, *,
+            state: Optional[O.State] = None) -> InstallPlan:
+    """Plan installing ``pack``. ``state`` continues from earlier changes (an update removes the old version
+    first); by default it is the project as it is."""
+    resolutions = {k: _parse_resolution(v) for k, v in (resolutions or {}).items()}
+    problems: list[str] = []
+    if GAME_OF[pack.game] is not project.game:
+        problems.append(f"This pack is for {GAME_OF[pack.game].value}, the project is {project.game.value}.")
+    installed = installed_packs(project)
+    for required in pack.requires:
+        if required not in installed:
+            problems.append(f"Install {required} first.")
+    renames = {old: how.removeprefix("rename:") for old, how in resolutions.items() if how.startswith("rename:")}
+    state = state or O.State(project)
+    state.preferred = dict(installed.get(pack.id, {}).get("allocations", {}))
+    for other_id, other in installed.items():
+        if other_id != pack.id:
+            for allocation in other.get("allocations", {}).values():
+                state.reserved.setdefault(allocation["kind"], set()).add(allocation["number"])
+    items: list[PlannedOp] = []
+    if problems:
+        return InstallPlan(pack, items, problems, {}, renames)
+
+    specs = [(i, O.rename_values(spec, renames) if renames else spec) for i, spec in enumerate(pack.ops)]
+    specs.sort(key=lambda item: item[1].get("kind") not in O.ALLOCATING)  # stable: allocations first
+    try:
+        for i, spec in specs:
+            O.build_op(spec, i, pack.game)
+    except PackError as exc:
+        return InstallPlan(pack, items, [str(exc)], {}, renames)
+    built: list = [O.FileOp(entry, pack.file_bytes(entry), i) for i, entry in enumerate(pack.files)] + specs
+
+    for entry in built:
+        if isinstance(entry, tuple):  # resolve @kind:key with what the ops before it allocated
+            op = O.build_op(O.resolve_refs(entry[1], state.allocations), entry[0], pack.game)
+            op.pack = pack
+        else:
+            op = entry
+        try:
+            outcome = op.check(state)
+        except PackError as exc:
+            outcome = O.Outcome(O.ERROR, str(exc))
+        resolution = resolutions.get(op.target) if outcome.status == O.CONFLICT else None
+        renamed_from = next((old for old, new in renames.items() if new == op.target), None)
+        planned = PlannedOp(op, outcome.status, outcome.message, resolution, renamed_from=renamed_from)
+        items.append(planned)
+        snapshot = dict(state.current)
+        try:
+            if outcome.status in (O.ADD, O.CHANGE):
+                planned.undo = op.apply(state)
+            elif outcome.status == O.CONFLICT and resolution == "overwrite":
+                planned.undo = op.apply(state, overwrite=True)
+        except (PackError, ValueError) as exc:
+            planned.status, planned.message = O.ERROR, str(exc)
+        planned.files = sorted(rel for rel, data in state.current.items() if data is not snapshot.get(rel))
+
+    applied = [i for i in items if i.undo]
+    for item in applied:
+        for kind, name in item.op.references():
+            try:
+                found = O.exists(state, kind, name)
+            except PackError:
+                continue
+            if not found:
+                problems.append(f"{item.op.describe()} names {kind} {name}, which neither the project nor the pack has.")
+    return InstallPlan(pack, items, problems, state.changes(), renames, dict(state.allocations))
+
+
+@dataclass
+class _Change:
+    path: Path
+    before: Optional[bytes]
+    after: bytes
+
+
+def _op_record(item: PlannedOp) -> dict[str, Any]:
+    out = {"kind": item.op.kind, "target": item.op.target, "status": item.status, "index": item.op.index,
+           "files": item.files}
+    if item.undo:
+        out["undo"] = item.undo
+    return out
+
+
+def _bases(plan: InstallPlan) -> dict[str, Optional[bytes]]:
+    """The bytes each changed file had before this pack: for an update, before the old version."""
+    bases = {rel: before for rel, (before, _after) in plan.changes.items()}
+    if plan.removal is not None:
+        for rel in plan.changes:
+            if rel in plan.removal.bases:
+                bases[rel] = plan.removal.bases[rel]
+    return bases
+
+
+def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """The pack's entry in ``installed_packs.json``. Installing a pack again over itself keeps what the first
+    install recorded for the operations and files this one leaves alone."""
+    previous = previous or {}
+    applied = [i for i in plan.items if i.undo]
+    done = {(i.op.kind, i.op.target) for i in applied}
+    ops = [o for o in previous.get("ops", []) if (o["kind"], o["target"]) not in done and o.get("undo")]
+    ops += [_op_record(i) for i in applied]
+    files = dict(previous.get("files", {}))
+    for rel, base in _bases(plan).items():
+        kept = files.get(rel)
+        if kept is None or kept["after_sha1"] != (None if base is None else sha1(base)):
+            kept = {"before_sha1": None if base is None else sha1(base)}
+        files[rel] = {"before_sha1": kept["before_sha1"], "after_sha1": sha1(plan.changes[rel][1])}
+    return {
+        "version": plan.pack.version,
+        "title": plan.pack.title,
+        "game": plan.pack.game,
+        "requires": list(plan.pack.requires),
+        "installed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "renames": {**previous.get("renames", {}), **plan.renames},
+        "ops": ops,
+        "files": dict(sorted(files.items())),
+        "allocations": {**previous.get("allocations", {}), **plan.allocations},
+    }
+
+
+def records_bytes(records: dict[str, Any]) -> bytes:
+    return (json.dumps(records, indent=2, ensure_ascii=False, default=str) + "\n").encode("utf-8")
+
+
+def _existing(path: Path) -> Optional[bytes]:
+    return path.read_bytes() if path.is_file() else None
+
+
+def install(project, plan: InstallPlan) -> list[str]:
+    """Commit ``plan`` (from :func:`prepare` on the same project) and record it. Returns the game files written."""
+    if not plan.ok:
+        raise PackError("The pack cannot be installed as planned:\n" + plan.summary())
+    from ..project_transaction import commit
+
+    files = files_of(project)
+    changes: list[_Change] = []
+    dependencies: list[tuple[Path, Optional[bytes]]] = []
+    for rel, (before, after) in plan.changes.items():
+        target = files.target(rel)
+        current = target.read_bytes() if target.exists() else None
+        changes.append(_Change(target, current, after))
+        if isinstance(files, LegacyFiles) and before is not None:
+            original = files.originals / rel
+            kept = original.read_bytes() if original.exists() else None
+            dependencies.append((original, kept))
+            if kept is None:
+                changes.insert(0, _Change(original, None, before))
+
+    records = installed_packs(project)
+    removal = plan.removal
+    previous = None if removal is not None else records.get(plan.pack.id)
+    entry = _record(project, plan, previous)
+    records[plan.pack.id] = entry
+    backups = backup_root(project, plan.pack.id)
+    bases = _bases(plan)
+    for rel in plan.changes:
+        base = bases[rel]
+        path = backups / "before" / rel
+        kept = (previous or {}).get("files", {}).get(rel)
+        if base is not None and (kept is None or entry["files"][rel]["before_sha1"] == sha1(base)):
+            if _existing(path) != base:
+                changes.append(_Change(path, _existing(path), base))
+    pack_copy = write_pack(None, plan.pack)
+    changes.append(_Change(backups / "pack.tcontent", _existing(backups / "pack.tcontent"), pack_copy))
+    record = Path(project.directory) / RECORD_FILE
+    changes.append(_Change(record, _existing(record), records_bytes(records)))
+    commit(project.directory, changes, dependencies)
+    for rel in plan.changes:
+        files.note_written(rel)
+    if removal is not None:
+        removal.finish(project, files, keep=set(plan.changes))
+    return sorted(plan.changes)

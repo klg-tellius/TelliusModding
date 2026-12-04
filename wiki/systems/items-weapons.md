@@ -91,7 +91,7 @@ Every weapon, by type: [Swords](./weapons-swords.md), [Lances](./weapons-lances.
     <tr><td><code>0x38</code>, <code>0x3C</code></td><td>Effects</td><td><code>EID_</code> use/spell effect and weapon effect</td></tr>
     <tr><td><code>0x40</code></td><td>Cost</td><td>16-bit price per use</td></tr>
     <tr><td><code>0x42</code>&amp;ndash;<code>0x48</code></td><td>Uses, might, hit, weight, crit, min range, max range</td><td>Max range 255 = Magic / 2</td></tr>
-    <tr><td><code>0x49</code></td><td>Icon</td><td>Item icon number <em>n</em>: cell 96 + <em>n</em> of the 24×24 item sheet in <code>window/icon.tpl</code> (Iron Sword 0, the coin 186). Items may share an icon</td></tr>
+    <tr><td><code>0x49</code></td><td>Icon</td><td>Item icon number <em>n</em>: cell 96 + <em>n</em> of the 24×24 item sheet in <code>window/icon.tpl</code> (Iron Sword 0, the coin 186). Icons 187-191 (cells 283-287, the last five of the sheet) hold a blank placeholder glyph and are free for new icons. Items may share an icon</td></tr>
     <tr><td><code>0x4A</code></td><td>Weapon EXP</td><td>Weapon experience per use</td></tr>
     <tr><td><code>0x4B</code>&amp;ndash;<code>0x54</code></td><td>Stat bonuses</td><td>Signed HP, Str, Mag, Skl, Spd, Lck, Def, Res, Mov, Con while equipped (Ragnell Def +5); permanent on stat boosters</td></tr>
     <tr><td><code>0x55</code>&amp;ndash;<code>0x5C</code></td><td>Growth modifiers</td><td>Signed growth-rate changes while equipped (Iron Sword Str &amp;minus;5, Skl +5, Spd +5, Res &amp;minus;5)</td></tr>

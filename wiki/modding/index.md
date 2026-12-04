@@ -54,6 +54,7 @@ Each track begins with a guided route. A lesson's **Related tutorials and refere
 | Write an opening scene | [Script](33-script-editor.md) → [Dialogue](37-dialogue-editor.md) → [Background](38-backgrounds.md) | The opening reaches the message with the right scene context |
 | Add a tactical surprise | [Sections](29-deployment-sections.md) → [Flags](34-event-flags.md) → [Reinforcements](32-reinforcements.md) → [AI](43-ai-language.md) | The wave arrives once and follows its intended orders |
 | Replace art or sound | [Graphics](50-graphics.md), [models](51-blender-round-trip.md), or [music](47-music.md) | The resource works in its actual in-game context |
+| Give another modder your items | [Check](05-check-project.md) → [Content pack](81-share-content.md) | The pack installs, reinstalls as all skip, and removes cleanly in a second project |
 | Release a complete project | [Mini-campaign](62-mini-campaign.md) → [Troubleshooting](64-troubleshooting.md) → [Patch](61-share-a-patch.md) | A patch applied to a clean matching disc passes the release test |
 
 ## How to follow a deep lesson
@@ -194,6 +195,7 @@ Additional walkthrough: [Create a hub and plan chapter unlocks](hub-chapters.md)
 62. [Build a three-chapter mini-campaign](62-mini-campaign.md)
 63. [Know the current limits](63-known-limits.md)
 64. [Troubleshoot builds and crashes](64-troubleshooting.md)
+81. [Share content between projects](81-share-content.md)
 
 ## Screenshot work for contributors
 

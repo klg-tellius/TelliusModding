@@ -114,6 +114,7 @@ The **evidence owner** is the first source an author must inspect, not the only 
 | 78 | camera, fade, unit placement and movement, dialogue and view return in a map scene | Script tab, Insert call | read Ch.2's arrival, write one scene |
 | 79 | finale slideshow, lyrics, war-record labels and character cards | ending.cmb, ending.m, Ending Art, RectFinale | rename one label, retime one artwork, replace one card |
 | 80 | menus, window and editor shortcuts, search palette, completion, preferences and tool downloads | app shell, settings, tool setup | open a tab from the palette, complete one call |
+| 81 | content packs: export, install preview, conflicts, allocations, update, remove, recipes, Radiant Dawn packs | File menu content dialogs, fe_modding/content | export two items, install them into a second project, remove them |
 | 69 | effect registry, packs, textures, cloning and particle fields | effects viewer, particle editor, effect formats | clone and render one effect |
 | 70 | camera scripts, keyframes, rigs and what each script films | battle camera viewer, camera format | preview, apply and restore one script |
 | 71 | DBX Form, Layout and Text views, add, delete, restore | DBX files viewer, DBX form | move one HUD widget and restore |
