@@ -721,10 +721,11 @@ class VanillaDiscInstallTests(unittest.TestCase):
     def test_dark_tome_on_vanilla_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = ModProject.create(tmp, "Mod", Game.PATH_OF_RADIANCE)
-            for rel in ("FE8Data.bin", "FE8Effect.bin", "Mess/common.m"):
-                path = project.extracted_dir / "files" / rel
+            for rel in ("files/FE8Data.bin", "files/FE8Effect.bin", "files/Mess/common.m", "sys/main.dol",
+                        "sys/boot.bin"):
+                path = project.extracted_dir / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes((Path(FILES) / rel).read_bytes())
+                path.write_bytes((Path(FILES).parent / rel).read_bytes())
             pack = Pack("dark", "1", "por", ops=[
                 {"kind": "text.add", "key": "MIID_FLUX", "text": "Flux"},
                 {"kind": "text.add", "key": "MH_I_FLUX", "text": "A dark tome."},
@@ -743,7 +744,49 @@ class VanillaDiscInstallTests(unittest.TestCase):
             self.assertEqual((flux.might, flux.hit, flux.weapon_type), (7, thunder.hit, thunder.weapon_type))
             from fe_modding.formats import item_rules
             self.assertEqual(item_rules.read_item_rules(data)["IID_FLUX"].jids, ("JID_SAGE",))
+            # the rule needs the main.dol hook: the installer adds it by itself
+            from fe_modding.game_code import item_restrictions
+            from fe_modding.game_code.dol import Dol
+            vanilla_dol = (Path(FILES).parent / "sys/main.dol").read_bytes()
+            self.assertIsNotNone(item_restrictions._section(Dol(project.files.read("sys/main.dol"))))
             self.assertEqual({i.status for i in I.prepare(project, pack).items}, {O.SKIP})
+            removal = R.prepare_remove(project, "dark")
+            self.assertTrue(removal.ok, removal.summary())
+            R.remove(project, removal)
+            self.assertEqual(project.files.read("sys/main.dol"), vanilla_dol)
+
+    def test_hook_reverted_alone_only_when_no_rule_is_left(self):
+        from fe_modding.content import ops_code
+        from fe_modding.formats import item_rules
+        from fe_modding.game_code import item_restrictions
+        from fe_modding.game_code.dol import Dol
+        with tempfile.TemporaryDirectory() as tmp:
+            project = ModProject.create(tmp, "Mod", Game.PATH_OF_RADIANCE)
+            for rel in ("files/FE8Data.bin", "sys/main.dol", "sys/boot.bin"):
+                path = project.extracted_dir / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((Path(FILES).parent / rel).read_bytes())
+            pack = Pack("b", "1", "por", ops=[{"kind": "item.add", "id": "IID_CARRIED", "copy_of": "IID_LONGARCH",
+                                              "rule": {"sids": ["SID_SHOOT"]}}])
+            self.assertEqual(ops_code.effective_ops(pack)[-1], {"kind": ops_code.KIND})
+            state = O.State(project)
+            op = O.build_op(pack.ops[0], 0, "por")
+            op.apply(state)
+            hook = ops_code.ItemRulesHook({"kind": ops_code.KIND}, 1)
+            hook.pack = pack
+            undo = hook.apply(state)
+            self.assertEqual(undo, {"action": "added"})
+            # another rule (the user's) keeps the hook in
+            data = state.require(state.game_data_rel)
+            rules = item_rules.read_item_rules(data)
+            rules["IID_THUNDER"] = item_rules.ItemRule("IID_THUNDER", jids=("JID_SAGE",))
+            state.write(state.game_data_rel, item_rules.write_item_rules(data, rules))
+            hook.revert(state, undo)
+            self.assertIsNotNone(item_restrictions._section(Dol(state.require("sys/main.dol"))))
+            rules.pop("IID_THUNDER")
+            state.write(state.game_data_rel, item_rules.write_item_rules(state.require(state.game_data_rel), rules))
+            hook.revert(state, undo)
+            self.assertIsNone(item_restrictions._section(Dol(state.require("sys/main.dol"))))
 
     def test_shop_items_on_the_us_shops(self):
         from fe_modding.formats import shop
