@@ -778,6 +778,18 @@ class BattleWindowTests(unittest.TestCase):
             self.assertFalse((root / "files" / "zdbx").exists())
 
 
+class LaguzUntransformedAttackTests(unittest.TestCase):
+    def test_every_site_asks_for_any_laguz_instead_of_transformed(self):
+        patch = next(e for g in CATALOG.groups().values() for e in g if e.id == "laguz.untransformed_attack")
+        self.assertEqual(set(patch.versions), set(entries._HUMAN_STRIKE))
+        for version, edits in patch.versions.items():
+            self.assertEqual(len(edits), 18, version)
+            self.assertEqual(len({e.address for e in edits}), 18, version)
+            for edit in edits:
+                self.assertEqual(edit.original, struct.pack(">I", ppc.li(4, 9)))
+                self.assertEqual(edit.patched, struct.pack(">I", ppc.li(4, 8)))
+
+
 if __name__ == "__main__":
     unittest.main()
 

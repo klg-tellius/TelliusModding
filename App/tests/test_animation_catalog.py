@@ -304,6 +304,22 @@ class CrossGameCopyTests(unittest.TestCase):
         self.assertGreaterEqual(back.matched, 20)
         self.assertTrue(any("Events: fig1_at1_ax.ga's" in w for w in back.warnings))
 
+    def test_a_radiant_dawn_claw_attack_becomes_a_new_clip_of_lethe(self):
+        rd = Path(RD_FILES) / "zu" / "beaC" / "pack.cmp"
+        por = Path(POR_FILES) / "zu" / "leto" / "leto_no.pak"
+        ga, copy = cat.copy_clip_as_new(rd, "att1_cr.ga", por, "leto_at1_no.ga", template_file="leto_poi_no.ga",
+                                        source_pack="cr", extra_events={3: [3288]})
+        self.assertFalse(animation.is_fe10_animation(ga))
+        self.assertGreaterEqual(copy.matched, 20)
+        _entries, files = cat.unpack(por, copy.outputs[por])
+        self.assertEqual(files["leto_at1_no.ga"], ga)
+        self.assertIn("leto_poi_no.ga", files)
+        codes = {c for key in animation.read_animation_bytes(ga).events for c in key.codes}
+        self.assertTrue({0, 1, 12, 13, 3288} <= codes, codes)
+        with self.assertRaises(cat.ClipError):
+            cat.copy_clip_as_new(rd, "att1_cr.ga", por, "leto_poi_no.ga", template_file="leto_poi_no.ga",
+                                 source_pack="cr")
+
 
 @unittest.skipUnless(RD_FILES, "set FE10_EXTRACTED_FILES to Radiant Dawn's extracted files folder")
 class RadiantDawnDiscTests(unittest.TestCase):

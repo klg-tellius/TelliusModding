@@ -5,6 +5,8 @@
   game ignores the rules (anyone may wield the item). The installer adds this operation by itself to a Path of
   Radiance pack that writes a rule, so pack makers rarely list it. Removing the pack takes the hook out again only
   when no other rule is left in the project.
+- ``game_code.patch``: turns on one Game Code tab patch by ``id`` (``{"kind": "game_code.patch", "id":
+  "laguz.untransformed_attack"}``); removing the pack turns it off again unless it was on before.
 """
 
 from __future__ import annotations
@@ -95,6 +97,83 @@ class ItemRulesHook(O.Op):
         state.write(MAIN_DOL, bytes(dol.data))
 
 
+PATCH_KIND = "game_code.patch"
+
+
+def _catalog_patch(patch_id: str):
+    from ..game_code import entries  # noqa: F401 - fills the catalog
+    from ..game_code.catalog import CATALOG, Patch
+    for group in CATALOG.groups().values():
+        for entry in group:
+            if isinstance(entry, Patch) and entry.id == patch_id and not entry.internal:
+                return entry
+    raise PackError(f"Unknown Game Code patch {patch_id!r}.")
+
+
+class GameCodePatch(O.Op):
+    """``game_code.patch``: turns on a Path of Radiance Game Code tab patch (``id``, e.g.
+    ``laguz.untransformed_attack``). Removing the pack turns it off again, unless it was already on before."""
+
+    kind, target_kind = PATCH_KIND, "game_code"
+
+    @property
+    def target(self) -> str:
+        return self._require("id")
+
+    def _session(self, state: O.State):
+        from ..game_code.catalog import Session
+        dol, version = _open(state)
+        return dol, Session(dol, versions.VERSIONS[version])
+
+    def _state(self, state: O.State):
+        from ..game_code.catalog import State
+        patch = _catalog_patch(self.target)
+        dol, session = self._session(state)
+        return patch, dol, session, session.status(patch).state, State
+
+    def check(self, state: O.State) -> O.Outcome:
+        try:
+            patch, _dol, _session, status, S = self._state(state)
+        except (PackError, DolError) as exc:
+            return O.Outcome(O.ERROR, str(exc))
+        if status == S.APPLIED:
+            return O.Outcome(O.SKIP, "already on")
+        if status == S.ORIGINAL:
+            return O.Outcome(O.ADD)
+        return O.Outcome(O.CONFLICT, f"{patch.name}: the game code at its sites was changed by something else")
+
+    def apply(self, state: O.State, *, overwrite: bool = False) -> dict[str, Any]:
+        patch, dol, session, status, S = self._state(state)
+        if status == S.APPLIED:
+            return {}
+        if status != S.ORIGINAL:
+            raise PackError(f"{patch.name}: the game code at its sites was changed by something else.")
+        try:
+            session.set_patch(patch, True)
+        except DolError as exc:
+            raise PackError(f"{patch.name}: {exc}") from exc
+        state.write(MAIN_DOL, bytes(dol.data))
+        return {"action": "applied"}
+
+    def still_ours(self, state: O.State, undo: dict[str, Any]) -> bool:
+        try:
+            return self._state(state)[3] == self._state(state)[4].APPLIED
+        except (PackError, DolError):
+            return False
+
+    def revert(self, state: O.State, undo: dict[str, Any]) -> None:
+        if undo.get("action") != "applied":
+            return      # it was on before the pack
+        patch, dol, session, status, S = self._state(state)
+        if status != S.APPLIED:
+            return
+        try:
+            session.set_patch(patch, False)
+        except DolError as exc:
+            raise PackError(f"{patch.name}: {exc}") from exc
+        state.write(MAIN_DOL, bytes(dol.data))
+
+
 def needs_hook(ops: list[dict[str, Any]], game: str) -> bool:
     """True for a Path of Radiance pack that writes an item rule but does not list the hook."""
     return (game == "por" and not any(spec.get("kind") == KIND for spec in ops)
@@ -110,4 +189,4 @@ def effective_ops(pack) -> list[dict[str, Any]]:
     return ops
 
 
-O.register(ItemRulesHook)
+O.register(ItemRulesHook, GameCodePatch)

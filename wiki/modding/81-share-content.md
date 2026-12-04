@@ -56,6 +56,9 @@ changes, so a pack does not carry them. It carries **operations** instead:
 | `icon.add` | Draws an icon in the first free cell; records naming `@icon:<key>` get that number |
 | `battle_weapon.add`, `camera.add` | The item's battle table and its magic cameras |
 | `face.add`, `map_anim.add`, `job_line.set`, `support.pair`, `bond.add`, `shop.add_items` | Portrait table row, map model slot, battle model, supports, shop lists |
+| `battle_set.copy` | A battle model's weapon set copied as another (`zu/<code>/<code>_no.pak` to `<code>_cr.pak`, with a `cr_` twin of every `no_` role line). A battle loads the set of the equipped weapon's type (a strike: `cr`) and stalls on a black screen without it. The copy is made at install time from the project's own archive, so a re-skinned model stays re-skinned |
+| `clip.add`, `battle_role.add`, `map_anim.actions` | A new animation clip in a model's existing archive (`zu/<code>/<code>_no.pak`, `ymu/<folder>/pack.cmp`), role lines in its `zu/<code>.dbx`, map actions marked present in an `FE8Anim.bin` record; the archive's other clips and the user's own lines stay |
+| `game_code.item_rules`, `game_code.patch` | The item-rules hook (added by itself when a pack sets item rules), or one Game Code page patch by its id; removing the pack turns it off unless it was on before |
 | whole files (`[[file]]`) | Files that belong to one thing only, such as an effect pack `yme/EID_FLUX.cmp`, added or replaced whole |
 | recipes | Files rebuilt from a disc the other modder owns (see below) |
 

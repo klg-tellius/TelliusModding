@@ -19,6 +19,13 @@ Version numbers come from `App/fe_modding/__init__.py`.
   lets any unit, player or enemy, fire a ballista or onager placed on the map without the
   hidden `SID_SHOOT` skill. The item property `shootonly` is now described for what it
   does: the wielder needs `SID_SHOOT` (the Longbow and Double Bow have it).
+- Game Code tab (Path of Radiance, Laguz transformation): **Laguz attack untransformed** lets a laguz in
+  human form attack and counter with its strike (the 18 item checks that asked for the transformed state now
+  ask for any laguz). Content packs can turn on a Game Code patch (`game_code.patch`), add animation clips to an
+  existing model (`clip.add`), add battle role lines (`battle_role.add`) and mark map actions present
+  (`map_anim.actions`), and copy a battle model's weapon set as another (`battle_set.copy`, e.g. `no` to the `cr`
+  set a strike loads). For scripts, `animation_catalog.copy_clip_as_new` retargets a clip from another model
+  (either game) under a new name, keeping the source's hit, swing and step events.
 - Radiant Dawn spell effects in Path of Radiance: `formats/effect_port.py` converts a Radiant
   Dawn effect pack (events, sounds, draw modes, particles, bone numbering);
   `formats/effect_merge.py` mixes two packs into one spell; `recolor_effect_pack` copies a

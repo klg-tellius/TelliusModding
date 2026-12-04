@@ -142,6 +142,8 @@ Radiant Dawn's laguz work the same way, with these values:
 | --- | --- | --- |
 | Never transforms | The class has no linked beast form, or the gauge cannot reach 20 | Check both classes' links |
 | Transforms but cannot attack | The beast form has no **Innate weapon** | Set it |
+| Should attack in human form too | Vanilla: only the transformed form may use the strike | Game Code › Laguz transformation › **Laguz attack untransformed**, and the laguz-human-attack content pack for the human-form attack animations ([Laguz Transformation](../systems/laguz-transformation.md#why-the-human-form-cant-attack)) |
+| Human-form attack: black screen in the battle scene | The human-form battle model has no `cr` (strike) set | Install the laguz-human-attack pack, or give the model a `cr` set with attack clips |
 | All cats changed | The shared class was edited | Copy both classes for a unique tribe |
 | Wrong model in beast form | **Map models › Promoted** empty or wrong | Set the beast model's AID ([Give a character unique models](12-character-model-slot.md)) |
 
