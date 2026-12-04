@@ -116,10 +116,12 @@ Press **Reset** beside the field. The value returns to 4 and the card to *Vanill
 | **Supports** | Support points | points per chapter, star limit |
 | **Random numbers** | The random generator | **Same random numbers every boot**, **Random seed** |
 | **Gold and forge** | Economy | gold cap, **Forge more than once per chapter**, Hit and Critical per forge step, **Class rings on the first playthrough** |
-| **Map and camera** | Map rules | fog on every map / off everywhere, **Bandits do not destroy villages**, unlimited reinforcement uses or the per-map limit, free and smooth camera rotation |
+| **Map and camera** | Map rules | fog on every map / off everywhere, **Bandits do not destroy villages**, **Anyone can fire placed ballistae** (Path of Radiance), unlimited reinforcement uses or the per-map limit, free and smooth camera rotation |
 | **Battle screen** | Numbers shown in fights | **Damage, hit and critical in battle scenes** with its position, nudges and size, **Battle info window** (a port of FE7Dragon's FE9 Battle Info Display patch) |
 | **Army phases** | Who plays each army | Player, Enemy, Other and Partner phase: played by you, by the computer, or skipped; takes effect at the next chapter |
 | **Staves and status** | Radiant Dawn only | poison damage and duration, **Fixed-damage staff (IID_DAMAGEROD)** |
+
+**Anyone can fire placed ballistae** (Path of Radiance). A ballista or onager a chapter script places on the map (`SetShooter`) can be fired only by a unit with the hidden skill `SID_SHOOT`, which the Archer and Sniper classes have. The game checks it in four places: the Shoot command, the ballista's reach added to the unit's move range, and the two computer-play shoot searches. The patch passes all four for every unit, player and enemy. Weapons with the `shootonly` property (Longbow, Double Bow, and carried ballistae a mod adds) still need `SID_SHOOT` to be equipped. In Dolphin on chapter 2 (US), with a ballista placed by the chapter script, Ike as a Lord fired it with the patch (the bandit went from 24 to 9 HP, the ballista from 5 uses to 4) and had no Ballista command without it. An enemy Fighter with the shoot AI fired it with the patch and walked up to use its axe without it. <span class="confidence confidence--confirmed">engine + in game</span>
 
 On Radiant Dawn, **Army phases** has the same four choices. The game writes the controllers at each chapter start from two places in its code, and both read the page's values. In the game, Enemy phase set to **No phase** made 1-1 go straight from the player's turn 1 to turn 2, without the bandits' phase. A chapter's script can still change the controllers during the chapter with `BMSetTanto`; no retail script does.
 

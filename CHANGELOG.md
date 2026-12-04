@@ -13,6 +13,12 @@ Version numbers come from `App/fe_modding/__init__.py`.
   (skip, overwrite, rename), icon numbers are allocated, and an installed pack can be
   updated or removed. Path of Radiance and Radiant Dawn. Recipes rebuild ported, merged
   or recoloured effects from the installer's own discs.
+  A Path of Radiance pack with item rules (`rule = { sids = [...] }`) also installs the
+  item-rules `main.dol` hook, which the game needs to enforce them.
+- Game Code tab (Path of Radiance, Map and camera): **Anyone can fire placed ballistae**
+  lets any unit, player or enemy, fire a ballista or onager placed on the map without the
+  hidden `SID_SHOOT` skill. The item property `shootonly` is now described for what it
+  does: the wielder needs `SID_SHOOT` (the Longbow and Double Bow have it).
 - Radiant Dawn spell effects in Path of Radiance: `formats/effect_port.py` converts a Radiant
   Dawn effect pack (events, sounds, draw modes, particles, bone numbering);
   `formats/effect_merge.py` mixes two packs into one spell; `recolor_effect_pack` copies a

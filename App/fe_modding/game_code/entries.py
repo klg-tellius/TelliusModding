@@ -808,6 +808,25 @@ CATALOG.add(Patch(
     "Enemies with the village-destroying skill no longer burn villages.",
     versions={v: (Edit(a, _word(0x418200B8), _word(0x480000B8)),) for v, a in _VILLAGE.items()}))
 
+# Placed ballistae (SetShooter tile objects) need skill 0x4F (SID_SHOOT) at four `bl actor_has_flag_or_skill`
+# calls: the Shoot command's availability (vtable slot 6 at 0x80078158 US), the move-range overlay that adds the
+# ballista's reach (compute_and_show_unit_movement_and_threat_range), and the AI's two shoot checks
+# (check_shoot_action_variant_a/_b). `li r3,1` answers "has it" at each. The fifth SID_SHOOT call, in
+# check_equipment_restrictions, is the `shootonly` item property (carried weapons) and stays.
+_HAS_SKILL = {US: 0x80105BC0, EU: 0x80106398, JP: 0x80103538}
+_PLACED_SHOOT = {
+    US: (0x80078190, 0x800AAD7C, 0x800F441C, 0x800F4998),
+    EU: (0x80078DA8, 0x800AB094, 0x800F4C00, 0x800F517C),
+    JP: (0x80076EF8, 0x800A90BC, 0x800F1DD8, 0x800F2354),
+}
+CATALOG.add(Patch(
+    "map.placed_ballista_anyone", G_MAP, "Anyone can fire placed ballistae",
+    "Any unit standing on a placed ballista or onager gets the Shoot command, player and enemy alike, "
+    "without the SID_SHOOT skill (vanilla: Archers and Snipers). Weapons with the shootonly property "
+    "(Longbow, Double Bow) still need SID_SHOOT.",
+    versions={v: tuple(Edit(a, _word(ppc.bl(a, _HAS_SKILL[v])), _word(ppc.li(3, 1))) for a in sites)
+              for v, sites in _PLACED_SHOOT.items()}))
+
 # The reinforcement skill counts its uses in the party record (+0x50): after two uses the lookup
 # answers 3 ("none left"). Storing 1 every time never reaches that (Ralf / ltra043).
 _REINFORCE = {  # version: (store, count load, index copy, lookup's index copy, limit compare)
