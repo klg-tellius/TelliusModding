@@ -181,9 +181,12 @@ def battle_odds(driver) -> dict | None:
     return sides
 
 
-def attack_play(attacker: str = "PID_IKE", tile=ATTACK_TILE, frames: int | None = None):
+def attack_play(attacker: str = "PID_IKE", tile=ATTACK_TILE, frames: int | None = None, battle: tuple = BATTLE,
+                menu_shots: bool = False, attacker_hp: int | None = None):
     """The cursor starts on ``attacker``: A selects it, A stays, then A through Attack, weapon and target
-    until a battle process appears. Observes the target's HP and the attacker's record before and after."""
+    until a battle process appears (``battle``: process name prefixes; a siege tome fights on the map, without
+    a battle scene). Observes the target's HP and the attacker's record before and after. ``attacker_hp`` writes
+    the attacker's current HP in RAM first (a wounded attacker, for HP-draining weapons)."""
     def play(driver, facts):
         import time
         game = GameRam(driver.ram, driver.build.game_id)
@@ -194,14 +197,21 @@ def attack_play(attacker: str = "PID_IKE", tile=ATTACK_TILE, frames: int | None 
             driver.snap("no_target")
             raise RuntimeError(f"no unit on {tile}: {[(u.pid, u.x, u.y) for u in game.units()]}")
         me = game.unit(attacker)
-        before = {"target_hp": target.hp, "level": me.level, "raw": game.record(me.address, stride).hex()}
+        if attacker_hp is not None:
+            driver.ram.write(me.address + game.layout.hp, bytes([attacker_hp]))
+            me = game.unit(attacker)
+        before = {"target_hp": target.hp, "level": me.level, "attacker_hp": me.hp,
+                  "raw": game.record(me.address, stride).hex()}
+        hp_before = {u.handle: (u.pid, u.x, u.y, u.hp) for u in game.units() if u.handle != me.handle}
         for stale in list((driver.out / "shots").glob("battle_*.png")) + list((driver.out / "shots").glob("quote_*.png")):
             stale.unlink()          # frames of an earlier run of this check would mix with this one's
         driver.snap("before")
         started = False
-        for _ in range(8):
+        for press in range(8):
             driver.press("A", gap=1.5)
-            if any(n.startswith(BATTLE) for n in driver.state().names):
+            if menu_shots:
+                driver.snap(f"menu_{press}")
+            if any(n.startswith(battle) for n in driver.state().names):
                 started = True
                 break
         if not started:
@@ -211,7 +221,7 @@ def attack_play(attacker: str = "PID_IKE", tile=ATTACK_TILE, frames: int | None 
         deadline = time.time() + 180 / driver.speed
         seen: set = set()
         frame, next_frame, quotes = 0, time.time(), 0
-        while time.time() < deadline and (any(n.startswith(BATTLE) for n in driver.state().names)
+        while time.time() < deadline and (any(n.startswith(battle) for n in driver.state().names)
                                           or not {"E_BMapPlph"} <= driver.state().names):
             names = driver.state().names
             seen |= set(names)
@@ -230,11 +240,25 @@ def attack_play(attacker: str = "PID_IKE", tile=ATTACK_TILE, frames: int | None 
                 driver.press("A", gap=1.0)
             time.sleep(0.5)
         time.sleep(3)
-        after = next((u for u in game.units() if u.handle == target.handle), None)
+        units_after = {u.handle: u for u in game.units()}
+        after = units_after.get(target.handle)
+        target_after = after.hp if after else 0
+        hit = None
+        if target_after == before["target_hp"]:
+            # a weapon with a long range (a siege tome) may be aimed at another enemy by the menu's first pick:
+            # report the one unit that lost HP instead, naming it
+            hurt = [(h, v) for h, v in hp_before.items()
+                    if (units_after[h].hp if h in units_after else 0) < v[3]]
+            if len(hurt) == 1:
+                handle, (pid, x, y, hp) = hurt[0]
+                hit = {"pid": pid, "tile": [x, y], "planned_tile": list(tile)}
+                before["target_hp"] = hp
+                target_after = units_after[handle].hp if handle in units_after else 0
         me = game.unit(attacker)
-        return {"before": before, "target_hp_after": after.hp if after else 0, "battle_processes": sorted(seen),
+        return {"before": before, "target_hp_after": target_after, "hit_other_unit": hit,
+                "battle_processes": sorted(seen),
                 "odds": odds,
-                "after": {"level": me.level, "raw": game.record(me.address, stride).hex()},
+                "after": {"level": me.level, "attacker_hp": me.hp, "raw": game.record(me.address, stride).hex()},
                 "shot": str(driver.snap("after"))}
     return play
 

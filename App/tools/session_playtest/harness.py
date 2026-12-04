@@ -168,7 +168,10 @@ class WorkProject:
                 st = path.stat()
                 if self.snapshot.get(rel) == (st.st_size, st.st_mtime_ns):
                     continue
-                if rel in self.snapshot:
+                if rel in self.snapshot and not (self.base / rel).is_file():
+                    path.unlink()               # a stopped run left a file the clean disc lacks
+                    del self.snapshot[rel]
+                elif rel in self.snapshot:
                     os.chmod(path, 0o666)
                     shutil.copy2(self.base / rel, path)
                     os.chmod(path, 0o666)       # copy2 brings a read-only clean disc's flag along
