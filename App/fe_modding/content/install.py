@@ -24,7 +24,7 @@ from typing import Any, Optional
 from ..game_files import LegacyFiles, files_of
 from ..games import Game
 from . import ops as O
-from . import ops_battle, ops_code, ops_rd, ops_records, recipes  # noqa: F401 - register their operations
+from . import ops_anim, ops_battle, ops_code, ops_rd, ops_records, recipes  # noqa: F401 - register their operations
 from .pack import Pack, PackError, sha1, write_pack
 
 RECORD_FILE = "installed_packs.json"

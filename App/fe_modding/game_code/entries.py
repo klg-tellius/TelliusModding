@@ -194,6 +194,30 @@ CATALOG.add(Tunable(
     default=20, minimum=1, maximum=100, unit="",
     versions={v: tuple(Field(a, "imm16s", op.to_bytes(2, "big")) for a, op in sites) for v, sites in _GAUGE_MAX.items()}))
 
+# A laguz holds its strike (the beast class's innate weapon) in slot 1 in both forms; the item checks
+# only let a "fang" item (property bit 0x200, or weapon type fang) through with SID_LYCANTHROPE (flag 9),
+# the transformed state. Each site is `li r4,9` before `bl actor_has_flag_or_skill`; asking for flag 8
+# (SID_ANIMALIZE, any laguz) instead lets the human form attack too, while beorc still can't.
+_HUMAN_STRIKE = {
+    US: (0x800920B0, 0x800932D4, 0x80093404, 0x8009353C, 0x8009363C, 0x80093790, 0x8009388C, 0x80093B48,
+         0x80093C44, 0x80093E50, 0x80093F4C, 0x80094468, 0x8009464C, 0x80094E3C, 0x80095320,
+         0x800CB20C, 0x800CB30C, 0x800CB414),
+    EU: (0x800936C8, 0x800948EC, 0x80094A1C, 0x80094B54, 0x80094C54, 0x80094DA8, 0x80094EA4, 0x80095160,
+         0x8009525C, 0x80095468, 0x80095564, 0x80095A80, 0x80095C64, 0x80096454, 0x80096938,
+         0x800CBA70, 0x800CBB70, 0x800CBC78),
+    JP: (0x80090614, 0x80091838, 0x80091968, 0x80091AA0, 0x80091BA0, 0x80091CF4, 0x80091DF0, 0x800920AC,
+         0x800921A8, 0x800923B4, 0x800924B0, 0x800929CC, 0x80092BB0, 0x800933A0, 0x80093884,
+         0x800C8BC4, 0x800C8CC4, 0x800C8DCC),
+}
+CATALOG.add(Patch(
+    "laguz.untransformed_attack", G_LAGUZ, "Laguz attack untransformed",
+    "A laguz in human form can attack and counter with its strike, player and enemy alike (vanilla: only "
+    "transformed). Its human-form stats are used. Beorc still can't use a strike. The human-form battle and "
+    "map models of the vanilla game have no attack animation: install the laguz human-attack content pack, "
+    "or add clips, before playing with battle scenes on.",
+    versions={v: tuple(Edit(a, _word(ppc.li(4, 9)), _word(ppc.li(4, 8))) for a in sites)
+              for v, sites in _HUMAN_STRIKE.items()}))
+
 
 # -- skill activation -----------------------------------------------------------------------------
 # name, skill id, formula, (site per version), bonus allowed

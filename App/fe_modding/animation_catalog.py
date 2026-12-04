@@ -641,36 +641,11 @@ def copy_clip(source_container: Path, source_file: str, target_container: Path, 
     Refused when fewer than a quarter of the source clip's animated bones are in the target
     skeleton (bones are matched by name, and :data:`BONE_ALIASES` across the games), or fewer than
     six: the motion would not carry over (fit the model with Replace with my character instead)."""
-    from .formats import gltf_export, gltf_import
-
     source_data = clip_bytes(source_container, source_file, source_pack)
     template = clip_bytes(target_container, target_file, target_pack)
-    try:
-        source_anim = animation.read_animation_bytes(source_data)
-    except Exception as exc:  # noqa: BLE001
-        raise ClipError(f"{source_file} could not be read: {exc}") from exc
-    source_bones = skeleton.read_skeleton_file(_skeleton_data(source_container)).bones
-    target_g = _skeleton_data(target_container)
-    target_bones = skeleton.read_skeleton_file(target_g).bones
-
+    ga, warnings, matched, animated, target_bones = _retarget(source_container, source_data, source_file,
+                                                              target_container, template)
     target_names = {b.name for b in target_bones}
-    renames = bone_renames([b.name for b in source_bones], target_names)
-    animated = {renames.get(n, n) for n in
-                (source_bones[g.bone_index].name for g in source_anim.groups if g.bone_index < len(source_bones))}
-    matched = animated & target_names
-    if len(matched) < 6 or len(matched) * 4 < len(animated):
-        raise ClipError(
-            f"Only {len(matched)} of the {len(animated)} bones {source_file} moves are in the target skeleton "
-            "(bones are matched by name): the motion would not carry over. Give the target model the source "
-            "set's animations with Replace with my character instead.")
-
-    glb = _rename_glb_nodes(gltf_export.export_glb([], source_bones, {}, [("clip", source_anim)]), renames)
-    try:
-        ga, warnings = gltf_import.import_animation(glb, target_g, animation_name="clip", template=template)
-    except Exception as exc:  # noqa: BLE001
-        raise ClipError(f"{source_file} could not be played on the target skeleton: {exc}") from exc
-    warnings = [w for w in warnings if not w.startswith(
-        ("Events copied", "The replaced animation's footer", "Animated joints with no bone"))]
 
     same_game = animation.is_fe10_animation(source_data) == animation.is_fe10_animation(template)
     new_end = animation.read_animation_bytes(ga).header.end_frame
@@ -696,6 +671,104 @@ def copy_clip(source_container: Path, source_file: str, target_container: Path, 
     notes += [e.replace("the fight would", "the fight may") for e in rig_contract.event_errors(target_file, ga, template)]
     outputs, where = clip_output(target_container, target_file, ga, target_pack)
     return ClipCopy(outputs, where + notes + warnings, len(matched), len(animated))
+
+
+def _retarget(source_container: Path, source_data: bytes, source_file: str, target_container: Path,
+              template: bytes, bone_map: dict[str, str] | None = None) -> tuple[bytes, list[str], set, set, list]:
+    """``source_data`` (a clip of ``source_container``'s set) played on ``target_container``'s
+    skeleton, written like ``template`` (game format, footer). ``bone_map`` (source bone -> target
+    bone) pairs bones the two rigs name differently. Returns the clip, the importer's warnings, the
+    matched and animated bone names, and the target bones."""
+    from .formats import gltf_export, gltf_import
+
+    try:
+        source_anim = animation.read_animation_bytes(source_data)
+    except Exception as exc:  # noqa: BLE001
+        raise ClipError(f"{source_file} could not be read: {exc}") from exc
+    source_bones = skeleton.read_skeleton_file(_skeleton_data(source_container)).bones
+    target_g = _skeleton_data(target_container)
+    target_bones = skeleton.read_skeleton_file(target_g).bones
+
+    target_names = {b.name for b in target_bones}
+    renames = bone_renames([b.name for b in source_bones], target_names)
+    renames.update({a: b for a, b in (bone_map or {}).items() if b in target_names})
+    animated = {renames.get(n, n) for n in
+                (source_bones[g.bone_index].name for g in source_anim.groups if g.bone_index < len(source_bones))}
+    matched = animated & target_names
+    if len(matched) < 6 or len(matched) * 4 < len(animated):
+        raise ClipError(
+            f"Only {len(matched)} of the {len(animated)} bones {source_file} moves are in the target skeleton "
+            "(bones are matched by name): the motion would not carry over. Give the target model the source "
+            "set's animations with Replace with my character instead.")
+
+    glb = _rename_glb_nodes(gltf_export.export_glb([], source_bones, {}, [("clip", source_anim)]), renames)
+    try:
+        ga, warnings = gltf_import.import_animation(glb, target_g, animation_name="clip", template=template)
+    except Exception as exc:  # noqa: BLE001
+        raise ClipError(f"{source_file} could not be played on the target skeleton: {exc}") from exc
+    warnings = [w for w in warnings if not w.startswith(
+        ("Events copied", "The replaced animation's footer", "Animated joints with no bone"))]
+    return ga, warnings, matched, animated, target_bones
+
+
+#: Event codes with the same meaning in both games' battle clips: the hit, the swing, the start and
+#: end of the step toward the target. Sounds and effects are numbered differently on each disc.
+SHARED_COMBAT_EVENTS = (0, 1, 12, 13)
+
+
+def combat_events_for(source_data: bytes, new_end: int, fe10_target: bool, extra: dict[int, list] | None = None
+                      ) -> list:
+    """``source_data``'s :data:`SHARED_COMBAT_EVENTS`, moved to a ``new_end``-frame clip, in the
+    target game's form, plus ``extra`` (frame -> codes, e.g. a sound of the target disc)."""
+    old_end = animation.read_animation_bytes(source_data).header.end_frame
+    by_frame: dict[int, list] = {}
+    for key in retimed_events(rig_contract._events(source_data), old_end, new_end):
+        for code in key.codes:
+            value = code[0] if isinstance(code, (tuple, list)) else code
+            if value in SHARED_COMBAT_EVENTS:
+                by_frame.setdefault(key.frame, []).append((value, 0) if fe10_target else value)
+    for frame, codes in (extra or {}).items():
+        by_frame.setdefault(min(new_end, frame), []).extend(codes)
+    key_type = animation.Fe10EventKey if fe10_target else animation.EventKey
+    return [key_type(frame, tuple(codes)) for frame, codes in sorted(by_frame.items())]
+
+
+def copy_clip_as_new(source_container: Path, source_file: str, target_container: Path, new_file: str, *,
+                     template_file: str, source_pack: str | list[str] | None = None,
+                     target_pack: str | list[str] | None = None, extra_events: dict[int, list] | None = None,
+                     bone_map: dict[str, str] | None = None) -> tuple[bytes, ClipCopy]:
+    """Like :func:`copy_clip`, but the clip is added under a new name (``new_file``) instead of
+    replacing one: a role the target set has no clip for, such as an attack on Path of Radiance's
+    human-form laguz. ``template_file`` (one of the target set's clips, in the pack the new clip
+    joins) gives the format and footer. Events: the source clip's hit, swing and step markers
+    (:data:`SHARED_COMBAT_EVENTS`), plus ``extra_events``. ``bone_map`` pairs bones the rigs name
+    differently (map rigs: Radiant Dawn's ``thigh_l`` is Path of Radiance's ``L_leg1``). Returns the
+    clip and the files to write (the template's pack with the clip added)."""
+    source_data = clip_bytes(source_container, source_file, source_pack)
+    template = clip_bytes(target_container, template_file, target_pack)
+    ga, warnings, matched, animated, target_bones = _retarget(source_container, source_data, source_file,
+                                                              target_container, template, bone_map)
+    fe10_target = animation.is_fe10_animation(template)
+    new_end = animation.read_animation_bytes(ga).header.end_frame
+    ga = rig_contract.replace_events(ga, combat_events_for(source_data, new_end, fe10_target, extra_events))
+    targets, _notes = clip_targets(target_container, template_file, target_pack)
+    outputs: dict[Path, bytes] = {}
+    for target in targets:
+        if target.suffix.lower() == ".ga":
+            outputs[target.with_name(new_file)] = ga
+            continue
+        entries, files = read_container(target)
+        if new_file in files:
+            raise ClipError(f"{target.name} already has {new_file}.")
+        entries = list(entries) + [pak.PakEntry(new_file, 0, len(ga), 0)]
+        files[new_file] = ga
+        outputs[target] = pack_container(target, entries, files)
+    missing = sorted(animated - {b.name for b in target_bones})
+    notes = [f"{len(matched)} of the {len(animated)} bones {source_file} moves are in the target skeleton."]
+    if missing:
+        notes.append("Not in the target skeleton (their motion is dropped): " + ", ".join(missing[:12])
+                     + (", ..." if len(missing) > 12 else "") + ".")
+    return ga, ClipCopy(outputs, notes + warnings, len(matched), len(animated))
 
 
 # ---------------------------------------------------------------- events
