@@ -189,9 +189,12 @@ def _bases(plan: InstallPlan) -> dict[str, Optional[bytes]]:
     return bases
 
 
-def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> dict[str, Any]:
+def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]],
+            replaced: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """The pack's entry in ``installed_packs.json``. Installing a pack again over itself keeps what the first
-    install recorded for the operations and files this one leaves alone."""
+    install recorded for the operations and files this one leaves alone. ``replaced`` is the entry of the
+    version an update removes: a file it owned that the new version writes back byte for byte is no change on
+    disk, but it stays the pack's, with the old version's before-bytes."""
     previous = previous or {}
     applied = [i for i in plan.items if i.undo]
     done = {(i.op.kind, i.op.target) for i in applied}
@@ -203,6 +206,13 @@ def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> d
         if kept is None or kept["after_sha1"] != (None if base is None else sha1(base)):
             kept = {"before_sha1": None if base is None else sha1(base)}
         files[rel] = {"before_sha1": kept["before_sha1"], "after_sha1": sha1(plan.changes[rel][1])}
+    if replaced is not None and plan.removal is not None:
+        touched = {rel for i in applied for rel in i.files}
+        for rel, old in replaced.get("files", {}).items():
+            if rel in touched and rel not in files:
+                after = plan.removal.state.read(rel)
+                if after is not None and sha1(after) == old["after_sha1"]:
+                    files[rel] = {"before_sha1": old["before_sha1"], "after_sha1": old["after_sha1"]}
     return {
         "version": plan.pack.version,
         "title": plan.pack.title,
@@ -247,7 +257,7 @@ def install(project, plan: InstallPlan) -> list[str]:
     records = installed_packs(project)
     removal = plan.removal
     previous = None if removal is not None else records.get(plan.pack.id)
-    entry = _record(project, plan, previous)
+    entry = _record(project, plan, previous, records.get(plan.pack.id) if removal is not None else None)
     records[plan.pack.id] = entry
     backups = backup_root(project, plan.pack.id)
     bases = _bases(plan)
@@ -266,5 +276,5 @@ def install(project, plan: InstallPlan) -> list[str]:
     for rel in plan.changes:
         files.note_written(rel)
     if removal is not None:
-        removal.finish(project, files, keep=set(plan.changes))
+        removal.finish(project, files, keep=set(plan.changes) | set(entry["files"]))  # carried-over files too
     return sorted(plan.changes)

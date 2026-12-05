@@ -419,6 +419,27 @@ class RemoveTests(_Project):
         self.assertIsNotNone(item(self.project, "IID_RUIN"))
         self.assertEqual(self.project.files.read("files/Mess/common.m"), vanilla_files()["files/Mess/common.m"])
 
+    def test_update_keeps_owning_files_it_writes_unchanged(self):
+        # v2 carries the same file and texts as v1: the update writes them back byte for byte, so they are not
+        # changes on disk, but they are still the pack's (a later update or removal must take them away)
+        self.install(flux_pack())
+        new = flux_pack(version="2.0")
+        new.ops = [dict(op, fields={**op["fields"], "might": 5}) if op.get("id") == "IID_FLUX" else op
+                   for op in new.ops]
+        plan = R.prepare_update(self.project, new)
+        self.assertTrue(plan.ok, plan.summary())
+        I.install(self.project, plan)
+        owned = I.installed_packs(self.project)["dark-tomes"]["files"]
+        self.assertIn("files/yme/EID_K_FLUX.cmp", owned)
+        self.assertIn("files/Mess/common.m", owned)
+        again = R.prepare_update(self.project, flux_pack(version="3.0"))
+        self.assertTrue(again.ok, again.summary())
+        I.install(self.project, again)
+        self.remove("dark-tomes")
+        self.assertIsNone(self.project.files.read_or_none("files/yme/EID_K_FLUX.cmp"))
+        self.assertIsNone(item(self.project, "IID_FLUX"))
+        self.assertEqual(self.project.files.read("files/Mess/common.m"), vanilla_files()["files/Mess/common.m"])
+
 
 class OverlayRemoveTests(RemoveTests):
     layout = LAYOUT_OVERLAY

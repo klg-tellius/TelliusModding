@@ -490,3 +490,40 @@ CHECKS.append(Check("BC2b", "por", "Control: an enemy Sniper fires the placed ba
 #: The first-round placed-ballista checks judged by battle process names, which a placed shot does not use, and the
 #: bow-rank variants answered a question that turned out not to exist. BP1b/BP2b/BC1b/BC2b replace them.
 CHECKS[:] = [c for c in CHECKS if c.id not in {"BP1", "BP2", "BP3", "BP4", "BC1", "BC2"}]
+
+
+# -- pack v0.2 map models: archer / sniper manning the ballista prop (ymu/ballistician, ymu/siegemaster) ----------
+def fixture_map_models(jid: str, enemy_jid: str | None = None):
+    """Ike in ``jid`` with the class's own map model (no character AIDs), the bandit 3 tiles away; with
+    ``enemy_jid`` the bandit takes that class, so the other model shows in enemy colours on the same map."""
+    def fixture(ctx):
+        from fe_modding.formats import dispo
+        fixture_pack(jid)(ctx)
+        ctx.set_character("PID_IKE", jid=jid, aid_unpromoted=None, aid_promoted=None, weapon_ranks="---S-----")
+        if enemy_jid:
+            ctx.set_character("PID_BANDIT_MOU", aid_unpromoted=None, aid_promoted=None)
+            field = dispo.FIELD
+            docs = {n: d for n, d in ctx.dispos("bmap02").items() if n == "dispos_h.bin"}
+            for doc in docs.values():
+                bandit = next(u for s in doc.sections if s.name.endswith("_first_h") for u in s.units
+                              if u[field["pid"]] == "PID_BANDIT_MOU"
+                              and (u[field["pos_x"]], u[field["pos_y"]]) == tuple(PLACED_TARGET))
+                bandit[field["jid"]] = enemy_jid
+            ctx.write_dispos("bmap02", docs)
+        ctx.facts.update(enemy_jid=enemy_jid)
+    return fixture
+
+
+def judge_map_model(mod, retail, facts):
+    ok, detail = judge_pack_fires(mod, retail, facts)
+    return ok, detail + "; look at before.png / menu_*.png / battle_*.png for the map models"
+
+
+CHECKS.append(Check("MM1", "por", "Pack v0.2: Ballistician map model (player) fires at an enemy Siege Master map model", [],
+                    play=play_safe(attack_play("PID_IKE", PLACED_TARGET, battle=BATTLE + SHOT, menu_shots=True)),
+                    judge=judge_map_model, fixture=fixture_map_models("JID_BALLISTICIAN", "JID_SIEGEMASTER"),
+                    start=Jump(2), retail=False, minutes=8.0))
+CHECKS.append(Check("MM2", "por", "Pack v0.2: Siege Master map model (player) fires the Hand Ballista", [],
+                    play=play_safe(attack_play("PID_IKE", PLACED_TARGET, battle=BATTLE + SHOT, menu_shots=True)),
+                    judge=judge_map_model, fixture=fixture_map_models("JID_SIEGEMASTER"),
+                    start=Jump(2), retail=False, minutes=8.0))
