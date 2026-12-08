@@ -224,6 +224,7 @@ class InstallContentDialog(tk.Toplevel):
         lines += [f"Allocated @{ref}: {a['kind'].replace('_', ' ')} {a['number']}"
                   for ref, a in self._plan.allocations.items()]
         lines += self._plan.problems
+        lines += [f"Warning: {w}" for w in self._plan.warnings]
         self._problems.configure(text="\n".join(lines))
         self._install.configure(state="normal" if self._plan.ok else "disabled")
 

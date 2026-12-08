@@ -107,7 +107,7 @@ Press **Reset** beside the field. The value returns to 4 and the card to *Vanill
 | **Chapters** | Split chapters | **Count supports once in split chapters** |
 | **Combat rules** | The battle maths | critical multiplier, double-attack gap, Wrath bonus, single-roll hit, effectiveness multiplier, no crits, class critical multiplier (not in the Japanese build), no terrain bonus, Charisma and Horror bonus and range, support range and **Double support bonuses**, **Steal from faster units**, the weapon triangle's Hit and Atk |
 | **Experience and growth** | EXP formulas | Elite multiplier, Frac90 fraction, EXP and growth cap, promoted-class level bonus |
-| **Laguz transformation** | The gauge, human-form attacks | gain per turn, drain per turn while transformed, gain and drain when struck, gauge size, **Laguz attack untransformed** (Path of Radiance); on Radiant Dawn, the **Transformed stat multiplier** and **Halfshift stat multiplier** ([Laguz Transformation (Radiant Dawn)](../systems/rd-laguz-transformation.md)) |
+| **Laguz transformation** | The gauge, human-form attacks | gain per turn, drain per turn while transformed, gain and drain when struck, gauge size, **Laguz attack untransformed**, **Olivi Grass and Laguz Gem** and the Olivi Grass amount (Path of Radiance); on Radiant Dawn, the **Transformed stat multiplier** and **Halfshift stat multiplier** ([Laguz Transformation (Radiant Dawn)](../systems/rd-laguz-transformation.md)) |
 | **Skill activation** | Proc chances | for each of 15 skills: a scale (the chance formula times *n*/4) and a bonus added; the game caps the chance at 100 |
 | **Developer tools** | Debug menus and overlays | see [Use the game's debug menus](60-debug-menus.md) |
 | **Animation** | Battle scenes | **Animate ally and NPC battles**, **Animation speed** |
@@ -116,6 +116,7 @@ Press **Reset** beside the field. The value returns to 4 and the card to *Vanill
 | **Supports** | Support points | points per chapter, star limit |
 | **Random numbers** | The random generator | **Same random numbers every boot**, **Random seed** |
 | **Gold and forge** | Economy | gold cap, **Forge more than once per chapter**, Hit and Critical per forge step, **Class rings on the first playthrough** |
+| **Weapons and items** | Path of Radiance weapon rules | **Damage from Might alone (nostr)**, **Bound items (bound)**, **Knife ranks**, **Beorc strikes with SID_EQUIPFANG**, **Weapon effects from other Fire Emblem games** |
 | **Map and camera** | Map rules | fog on every map / off everywhere, **Bandits do not destroy villages**, **Anyone can fire placed ballistae** (Path of Radiance), unlimited reinforcement uses or the per-map limit, free and smooth camera rotation |
 | **Battle screen** | Numbers shown in fights | **Damage, hit and critical in battle scenes** with its position, nudges and size, **Battle info window** (a port of FE7Dragon's FE9 Battle Info Display patch) |
 | **Army phases** | Who plays each army | Player, Enemy, Other and Partner phase: played by you, by the computer, or skipped; takes effect at the next chapter |
@@ -149,6 +150,41 @@ Also on Radiant Dawn:
     - **Fixed-damage staff (IID_DAMAGEROD)**. A staff's effect is tied to its item ID, and this patch gives one to the new ID `IID_DAMAGEROD`. Add an item with that ID in Game Data: weapon type *rod*, **Might** = the damage, **Min** / **Max range** = its range (255 is Magic / 2, as on Physic). It targets an enemy in range, always hits and removes exactly its Might in HP (forges included). There is no counterattack, weapon triangle or combat skill, since a staff is not a fight. A target left at 0 HP dies (or withdraws, for units that withdraw). The user gets staff EXP, and the animation is the Sleep staff's. Death quotes and death events are not played. The unit needs a staff rank in its character and class, and the item's name and help come from its MIID and help fields. Checked in Dolphin on the US disc: the Staff command lists the item, Might 7 took exactly 7 HP and Might 99 killed the target. The poison settings were checked there too (a fixed 10 damage, a 3-phase duration).
 - Not on Radiant Dawn: the reinforcement limit (`SID_CALL` is a combat skill there, not a reinforcement call), the tome on promotion (Radiant Dawn's promotion gives no item), and the developer tools: the retail executable has no debug menus, meters or development title. `DebugDisplayCtrl` does nothing, and the only leftover is a debug deployment loader that no retail code switches on.
 - The Radiant Dawn rows above are checked against the US, European and Japanese executables (the item row and the class multiplier included), not yet in the game.
+
+**Olivi Grass and Laguz Gem** (Path of Radiance). Registers two usable items the way the game registers the Laguz Stone, `IID_OLIVI` and `IID_CHANGEGEM`; their items come from the **laguz-items** content pack. Olivi Grass adds the **Olivi Grass amount** (default 10, half the gauge) to the transformation gauge, capped at the gauge size, in either form; a full gauge in human form transforms the unit at once, as the stone does. The Laguz Gem transforms the unit and sets its runtime `SID_FIXEDBEAST` bit (Formshift), so it stays transformed for the rest of the chapter. At the next chapter's start the bit is cleared again unless the unit's class or character has the skill. Both items need a laguz, and neither can be used by a unit that already has Formshift; Olivi Grass also needs a gauge below full. <span class="confidence confidence--strong">static</span>
+
+**Damage from Might alone (nostr)** (Path of Radiance). Teaches the item loader a new property token, `nostr`, which sets a free bit (flags A 0x10000). The damage formula then leaves out the wielder's Strength or Magic for that weapon, like Radiant Dawn's bowguns. The **rd-bowguns** pack uses it. <span class="confidence confidence--strong">static</span>
+
+**Weapon effects from other Fire Emblem games** (Path of Radiance). Teaches the item loader five new property tokens, each on a free bit of flags A:
+
+| Property | Effect |
+|---|---|
+| `nocounter` | When the wielder starts the fight, the enemy cannot strike back or double. Being attacked, the wielder fights as usual. |
+| `eclipse` | A hit deals half the target's current HP, rounded down, whatever the Might; it never kills. |
+| `sleephit` | A hit puts the target to sleep, as Deadeye does. Bosses are immune. |
+| `devil` | A hit has a (31 − Luck) % chance to land on the wielder instead (the Game Boy Advance Devil Axe). |
+| `anyone` | Any unit may equip the item, whatever its class and weapon ranks (Radiant Dawn's cards). |
+
+The effects run after every skill proc, so Resire and Sol drain see the final damage. The combat forecast still shows the usual numbers. Reavers need no patch: the retail `revatr` property already reverses the weapon triangle (see [Combat Resolution](../systems/combat-mechanics.md)). `anyone` hooks the equip test (`check_equipment_restrictions`): an item with the bit passes before any rank is read. The **series-weapons** pack uses all six, plus `weapon.nostr` and **Knife ranks** for its Radiant Dawn weapons. The code sits over two unused MetroTRK debugger handlers, just before the block **Summon a Phantom** uses. <span class="confidence confidence--strong">static</span>
+
+**Bound items (bound)** (Path of Radiance). Teaches the item loader the property token `bound`, which sets a free bit (flags B 0x100). Its holder cannot trade the item, send it to the convoy, store it or discard it, as with a laguz's `fang` strikes, but any unit that can use the weapon type wields it. Every menu that refuses to move a `fang` item tests flags B with a 0x200 mask; the patch widens the 17 masks that are about moving an item (the item menu's Trade and Send entries, the trade screen's item grids, the convoy send and store handlers and windows, the discard menu) to 0x300. The battle preview, the forecast and the base Equip list keep their `fang` tests. Selling is refused by the retail `valuable` property, so a bound weapon should have both. The **summoner** pack gives it to the Phantoms' weapons. The stub sits in the unused end of the MetroTRK block **Summon a Phantom** uses. <span class="confidence confidence--strong">static</span>
+
+**Knife ranks** (Path of Radiance). Knives (weapon type 8) get ranks, stored in the unit's sword rank byte. A unit with `SID_EQUIPKNIFE` can equip a knife whose rank is at or below that byte (an empty byte counts as E; as for every weapon type, a class without `SID_HIGHER` caps at B and a promoted class at S). Knife battles add the knife's weapon EXP to that byte, and the rank-up message shows. A class with no sword letter still can't wield swords: sword use checks the class's own sword letter. A class with both letters shares one rank. A unit is normally created with a personal letter only for a weapon type its class has, so the patch also lets a `SID_EQUIPKNIFE` unit whose class has no sword letter keep its personal sword letter as its starting knife rank. The **rd-knives** pack uses it and gives Sothe and Volke starting knife ranks (D, A) that way. <span class="confidence confidence--confirmed">in game</span> (US: a knife Sage and an Assassin)
+
+**Beorc strikes with SID_EQUIPFANG** (Path of Radiance). A strike (weapon type 9) without the `fang` property is usable by a unit that has `SID_EQUIPFANG`, as well as by a transformed laguz. Laguz strikes keep their `fang` gates. Works with or without **Laguz attack untransformed**. The **martial-arts** pack's Brawler and Grappler use it. <span class="confidence confidence--strong">static</span>
+
+**Summon a Phantom** (Path of Radiance, Units). Adds six usable Summon items. A unit with skill 71 (`SID_EVILEYE`, unused in vanilla, from its class or character) uses one from the Item menu to call that item's Phantom onto a free tile next to it, at its own level, as a player unit that can act at once:
+
+| Item | Phantom | Class (promoted summoner) | Holds |
+|---|---|---|---|
+| `IID_SUMMON` | `PID_PHANTOM` | `JID_PHANTOM` (`JID_PHANTOM2`) | `IID_PHANTOM`; the promoted class also `IID_PHANTOM_B` |
+| `IID_SUMMON_L` | `PID_PHANTOM_L` | `JID_PHANTOM_L` (`JID_PHANTOM_L2`) | `IID_PHANTOM_L` |
+| `IID_SUMMON_B` | `PID_PHANTOM_B` | `JID_PHANTOM_B` (`JID_PHANTOM_B2`) | `IID_PHANTOM_B` |
+| `IID_SUMMON_M` | `PID_PHANTOM_M` | `JID_PHANTOM_M` (`JID_PHANTOM_M2`) | `IID_PHANTOM_M` |
+| `IID_SUMMON_T` | `PID_PHANTOM_T` | `JID_PHANTOM_T` (`JID_PHANTOM_T2`) | nothing: the class's innate weapon |
+| `IID_SUMMON_H` | `PID_PHANTOM_H` | `JID_PHANTOM_H` (`JID_PHANTOM_H2`) | nothing: the class's innate weapon |
+
+A summoner with `SID_HIGHER` (every promoted class has it) calls the promoted class. The items never run out; using one ends the summoner's action. Summoning a kind again while its Phantom lives moves it next to the new summoner. In the summoner pack the tiger and hawk classes are beast forms with Formshift (`SID_FIXEDBEAST`): they arrive transformed with their claws or beak and never change back. A Phantom that dies goes back to the free unit pool (no death record, no game over), so the next Summon makes a new one at full HP; at chapter end it is removed and never reaches the base, the roster or the save. The records come from the **summoner** content pack (Summoner and Archsummoner, the Phantoms and their weapons, the items, the skill names). A class that a pack adds needs its own battle-model line, or its first battle freezes on a black screen; installing warns about it. <span class="confidence confidence--confirmed">engine + in game</span>
 
 ## Things to try next
 

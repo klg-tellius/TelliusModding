@@ -481,6 +481,25 @@ class RecipeTests(_Project):
         self.assertTrue(A.same_picture(item_icon(self.project, number), picture((10, 200, 250, 255))))
         self.assertEqual({i.status for i in I.prepare(self.project, pack).items}, {O.SKIP})
 
+    def test_file_from_disc_copies_the_file_and_reinstalls_as_skip(self):
+        model = b"RD bowgun model"
+        self.sources(rd=lambda rel: model if rel == "xwp/bowgun/bowgun.cmp" else None)
+        pack = Pack("p", "1", "por", ops=[
+            {"kind": "file.from_disc", "path": "xwp/bowgun/bowgun.cmp", "source": "rd:xwp/bowgun/bowgun.cmp"}])
+        plan = I.prepare(self.project, pack)
+        self.assertTrue(plan.ok, plan.summary())
+        I.install(self.project, plan)
+        self.assertEqual(self.project.files.read("files/xwp/bowgun/bowgun.cmp"), model)
+        self.assertEqual({i.status for i in I.prepare(self.project, pack).items}, {O.SKIP})
+        removal = R.prepare_remove(self.project, "p")
+        self.assertTrue(removal.ok, removal.summary())
+        R.remove(self.project, removal)
+        self.assertIsNone(self.project.files.path("files/xwp/bowgun/bowgun.cmp"))
+        pack.ops[0]["source"] = "rd:xwp/nothing/nothing.cmp"
+        plan = I.prepare(self.project, pack)
+        self.assertFalse(plan.ok)
+        self.assertIn("nothing.cmp", plan.summary())
+
     def test_missing_disc_is_an_error_naming_it(self):
         self.sources()
         pack = Pack("p", "1", "por", ops=[{"kind": "effect.port_rd", "source": "yme/EID_K_WORM.cmp",
@@ -651,6 +670,18 @@ class RecordOpTests(_Project):
         plan = I.prepare(self.project, pack)
         self.assertTrue(any("JID_KING" in p for p in plan.problems), plan.summary())
 
+    def test_class_without_battle_model_warns(self):
+        pack = lion_pack()
+        pack.ops = [op for op in pack.ops if not (op["kind"] == "job_line.set" and op.get("jid") == "JID_LION")]
+        plan = I.prepare(self.project, pack)
+        self.assertTrue(plan.ok, plan.summary())            # a warning does not block the install
+        self.assertTrue(any("JID_LION" in w and "zu/.dbx" in w for w in plan.warnings), plan.summary())
+        self.assertIn("warning: Class JID_LION", plan.summary())
+
+    def test_class_with_battle_model_does_not_warn(self):
+        plan = I.prepare(self.project, lion_pack())
+        self.assertFalse([w for w in plan.warnings if "JID_LION" in w], plan.summary())
+
     def test_skill_patch_conflict(self):
         stale = Pack("s", "1", "por", ops=[{"kind": "skill.patch", "id": "SID_COUNTER", "fields": {"param1": 9},
                                             "expect": {"param1": 4}}])
@@ -692,6 +723,18 @@ class AllocatorTests(unittest.TestCase):
         for number in range(32):
             self.assertTrue(A.same_picture(icons.item_icon(images, number),
                                            icons.item_icon(icons.read_icon_images(full), number)))
+
+    def test_an_icon_quantised_into_the_sheet_still_counts_as_shown(self):
+        # more colours than a C8 palette holds: the cell keeps the nearest ones, and a reinstall must still see
+        # the picture there (Radiant Dawn icons on the Path of Radiance sheet)
+        sheet = A.SHEETS["item"]
+        gradient = Image.new("RGBA", (24, 24))
+        gradient.putdata([(x * 10, y * 10, (x * y * 7) % 256, 255) for y in range(24) for x in range(24)])
+        drawn = A.draw_icon(icon_sheet(), sheet, 5, gradient)
+        self.assertFalse(A.same_picture(A.cell_picture(drawn, sheet, 5), gradient))
+        self.assertTrue(A.shows_picture(drawn, sheet, 5, gradient))
+        self.assertFalse(A.shows_picture(drawn, sheet, 5, picture((255, 0, 0, 255))))
+        self.assertFalse(A.shows_picture(drawn, sheet, 6, gradient))
 
     def test_battle_codes(self):
         self.assertEqual(A.free_battle_code("lion", {"fig1", "kni1"}), "lion")

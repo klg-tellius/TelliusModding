@@ -445,6 +445,14 @@ ITEM_PROPERTY_TOKENS = {
     "eqC": "Requires SID_EQ_C (Laguz Band)",
     "eqD": "Requires SID_EQ_D (Knight Ward)",
     "eqrevA": "Blocked by SID_EQREV_A (Demi Band)",
+    "nostr": "Damage from Might alone, no Strength or Magic (needs the Game Code patch weapon.nostr; RD bowguns)",
+    "nocounter": "When the wielder attacks, the enemy cannot strike back (needs the Game Code patch weapon.series)",
+    "eclipse": "A hit deals half the target's current HP and never kills (needs weapon.series; FE6/FE7 Eclipse)",
+    "sleephit": "A hit puts the target to sleep, bosses excepted (needs weapon.series; Sleep Sword)",
+    "devil": "A hit has a (31 - Luck) % chance to hurt the wielder instead (needs weapon.series; Devil Axe)",
+    "anyone": "Any unit can equip it, whatever its weapon ranks (needs weapon.series; Radiant Dawn's cards)",
+    "bound": "Cannot be traded, sent to the convoy or discarded; any unit can wield it (needs the Game Code patch "
+             "item.bound; the Phantoms' weapons)",
 }
 #: Tokens vanilla items carry that the engine never matches (no effect).
 ITEM_IGNORED_PROPERTY_TOKENS = ("areaattack", "absolutehit")

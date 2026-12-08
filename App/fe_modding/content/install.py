@@ -61,6 +61,8 @@ class InstallPlan:
     removal: Any = None
     #: Files the plan deletes (an update whose new version no longer adds a file the old one added).
     deletions: list[str] = field(default_factory=list)
+    #: Things that do not block the install but will likely go wrong in game.
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def conflicts(self) -> list[PlannedOp]:
@@ -75,7 +77,35 @@ class InstallPlan:
         lines += ["  " + item.line() for item in self.items]
         lines += [f"  allocated @{ref}: {a['kind']} {a['number']}" for ref, a in self.allocations.items()]
         lines += [f"  problem: {p}" for p in self.problems]
+        lines += [f"  warning: {w}" for w in self.warnings]
         return "\n".join(lines)
+
+
+def missing_battle_models(state: O.State, items: list[PlannedOp]) -> list[str]:
+    """Warnings for classes the plan adds with no ``zdbx/jobList.dbx`` line of their own. The battle engine picks
+    the model code by AID, then class + character, then class; a unit that matches none gets an empty code, opens
+    ``zu/.dbx`` and its first battle stays on a black screen."""
+    from ..formats import zdbx
+    added = [i.op.target for i in items if i.op.kind == "class.add" and i.undo]
+    if not added:
+        return []
+    try:
+        entry = ops_battle.find_entry(ops_battle.read_archive(state, ops_battle.ZDBX), "zdbx/jobList.dbx")
+    except (PackError, OSError, ValueError):
+        return []
+    if entry is None:           # Radiant Dawn: no zdbx job list
+        return []
+    models = zdbx.job_list_models(entry[1].decode("shift_jis"))
+    out = []
+    for jid in added:
+        if models.get(jid):
+            continue
+        own = sorted(k.split("+", 1)[1] for k in models if k.startswith(jid + "+"))
+        only = f" Only {', '.join(own)} have a line of their own." if own else ""
+        out.append(f"Class {jid} has no battle model: zdbx/jobList.dbx has no {jid} line, so a unit of this class "
+                   f"freezes on a black screen in its first battle (the game opens zu/.dbx).{only} Add a "
+                   f'job_line.set operation, e.g. {{"kind": "job_line.set", "jid": "{jid}", "code": "fig1"}}.')
+    return out
 
 
 def backup_root(project, pack_id: str) -> Path:
@@ -161,7 +191,8 @@ def prepare(project, pack: Pack, resolutions: Optional[dict[str, str]] = None, *
                 continue
             if not found:
                 problems.append(f"{item.op.describe()} names {kind} {name}, which neither the project nor the pack has.")
-    return InstallPlan(pack, items, problems, state.changes(), renames, dict(state.allocations))
+    return InstallPlan(pack, items, problems, state.changes(), renames, dict(state.allocations),
+                       warnings=missing_battle_models(state, items))
 
 
 @dataclass
@@ -223,6 +254,7 @@ def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]],
         "ops": ops,
         "files": dict(sorted(files.items())),
         "allocations": {**previous.get("allocations", {}), **plan.allocations},
+        **({"inherited": previous["inherited"]} if previous.get("inherited") else {}),
     }
 
 
@@ -259,6 +291,9 @@ def install(project, plan: InstallPlan) -> list[str]:
     previous = None if removal is not None else records.get(plan.pack.id)
     entry = _record(project, plan, previous, records.get(plan.pack.id) if removal is not None else None)
     records[plan.pack.id] = entry
+    if removal is not None:         # an update: patches the old version shared go to the other packs using them
+        from .remove import give_over
+        give_over(records, removal)
     backups = backup_root(project, plan.pack.id)
     bases = _bases(plan)
     for rel in plan.changes:

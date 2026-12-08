@@ -5,6 +5,11 @@ saved before-bytes back, or goes when the pack added it. In a file that was edit
 operations is undone on its own (:meth:`.ops.Op.revert`) when its target still holds exactly what the pack put there;
 otherwise it is kept and reported. Nothing is written until :func:`remove` commits the plan in one transaction.
 
+A Game Code patch (``game_code.patch``) that another installed pack also lists stays on: the other pack inherits
+it (its record's ``inherited`` list, with the undo of the pack that turned it on) and turns it off when it goes in
+turn, unless yet another pack still lists it. A file such a patch touched is not given its before-bytes back
+(those would turn the patch off); the pack's other operations in it are undone one by one instead.
+
 Updating removes the installed version in memory and plans the new version on top (:func:`prepare_update`), so the
 new version reuses the old one's allocated numbers (an icon keeps its number) and the result is one transaction.
 """
@@ -44,6 +49,8 @@ class RemovalPlan:
     state: O.State
     #: Every file the pack changed -> its bytes once the pack is out (None: the file goes).
     bases: dict[str, Optional[bytes]] = field(default_factory=dict)
+    #: Installed pack id -> Game Code patch records it inherits from this one (written to its ``inherited``).
+    handover: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     @property
     def changes(self) -> dict[str, tuple[Optional[bytes], bytes]]:
@@ -122,6 +129,34 @@ def _op_of(pack: Pack, record: dict[str, Any], entry: dict[str, Any]) -> O.Op:
     return op
 
 
+def _patch_users(project, installed: dict[str, Any], pack_id: str) -> dict[str, tuple[str, Pack, int]]:
+    """Game Code patch id -> (pack id, its saved pack, the op's index) for the other installed packs that list
+    it, the first in install order."""
+    users: dict[str, tuple[str, Pack, int]] = {}
+    for other in installed:
+        if other == pack_id:
+            continue
+        try:
+            copy = read_pack(I.backup_root(project, other) / "pack.tcontent")
+        except (OSError, PackError):
+            continue
+        for index, spec in enumerate(ops_code.effective_ops(copy)):
+            if spec.get("kind") == ops_code.PATCH_KIND and spec.get("id"):
+                users.setdefault(spec["id"], (other, copy, index))
+    return users
+
+
+def _hand_over(entry: dict[str, Any], users: dict[str, tuple[str, Pack, int]], handover: dict[str, list]) -> Optional[str]:
+    """Give ``entry`` (a patch this pack owns) to the first other pack that lists it; returns that pack's id."""
+    user = users.get(entry["target"])
+    if user is None:
+        return None
+    other, _copy, index = user
+    handover.setdefault(other, []).append({"kind": entry["kind"], "target": entry["target"], "index": index,
+                                           "undo": entry.get("undo", {})})
+    return other
+
+
 def prepare_remove(project, pack_id: str, *, state: Optional[O.State] = None,
                    updating: bool = False) -> RemovalPlan:
     installed = I.installed_packs(project)
@@ -138,10 +173,20 @@ def prepare_remove(project, pack_id: str, *, state: Optional[O.State] = None,
         pack = None
     files_record = record.get("files", {})
     unchanged = {rel for rel, f in files_record.items() if _sha(state.read(rel)) == f["after_sha1"]}
+    users = _patch_users(project, installed, pack_id)
+    handover: dict[str, list[dict[str, Any]]] = {}
+    shared = [e for e in record.get("ops", []) if e["kind"] == ops_code.PATCH_KIND and e["target"] in users
+              and e.get("undo", {}).get("action") == "applied"]
+    for entry in shared:     # restoring these files' before-bytes would turn the shared patch off
+        unchanged -= set(entry.get("files", []))
 
     items: list[RemovedOp] = []
     for entry in reversed(record.get("ops", [])):
         kind, target, touched = entry["kind"], entry["target"], entry.get("files", [])
+        if entry in shared:
+            other = _hand_over(entry, users, handover)
+            items.append(RemovedOp(kind, target, KEPT, f"{other} uses it too"))
+            continue
         if all(rel in unchanged for rel in touched):
             items.append(RemovedOp(kind, target, RESTORED))
             continue
@@ -173,8 +218,28 @@ def prepare_remove(project, pack_id: str, *, state: Optional[O.State] = None,
             problems.append(f"The saved copy of {rel} from before the install is missing or damaged.")
             continue
         state.write(rel, data)
+    for entry in record.get("inherited", []):     # patches this pack took over from packs removed earlier
+        other = _hand_over(entry, users, handover)
+        if other is not None:
+            items.append(RemovedOp(entry["kind"], entry["target"], KEPT, f"{other} uses it too"))
+            continue
+        try:
+            op = O.build_op({"kind": entry["kind"], "id": entry["target"]}, entry.get("index", 0), record.get("game", "por"))
+            op.revert(state, entry.get("undo", {}))
+        except (PackError, ValueError, KeyError) as exc:
+            items.append(RemovedOp(entry["kind"], entry["target"], KEPT, str(exc)))
+            continue
+        items.append(RemovedOp(entry["kind"], entry["target"], REVERTED, "inherited from a pack removed earlier"))
     bases = {rel: state.read(rel) for rel in files_record}
-    return RemovalPlan(pack_id, items, problems, state, bases)
+    return RemovalPlan(pack_id, items, problems, state, bases, handover)
+
+
+def give_over(records: dict[str, Any], plan: RemovalPlan) -> None:
+    """Write ``plan``'s handed-over Game Code patches into the inheriting packs' records."""
+    for other, entries in plan.handover.items():
+        if other in records:
+            mine = records[other].setdefault("inherited", [])
+            mine += [e for e in entries if e["target"] not in {m["target"] for m in mine}]
 
 
 def remove(project, plan: RemovalPlan) -> list[str]:
@@ -191,6 +256,7 @@ def remove(project, plan: RemovalPlan) -> list[str]:
         changes.append(I._Change(target, I._existing(target), after))
     records = I.installed_packs(project)
     records.pop(plan.pack_id, None)
+    give_over(records, plan)
     record = Path(project.directory) / I.RECORD_FILE
     changes.append(I._Change(record, I._existing(record), I.records_bytes(records)))
     commit(project.directory, changes)

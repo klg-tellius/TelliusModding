@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from ..formats import item_rules
 from ..game_code import item_restrictions, versions
@@ -39,6 +39,26 @@ def _open(state: O.State) -> tuple[Dol, str]:
     if ident.version is None:
         raise PackError(ident.note or "This main.dol is not a supported Path of Radiance build.")
     return dol, ident.version.code
+
+
+def _retail_reader(state: O.State, info):
+    """Reads the disc's own main.dol when it is the retail build (a revert of a long hashed edit needs it)."""
+    try:
+        kept = state.files.vanilla(state.rel(MAIN_DOL))
+    except (OSError, NotImplementedError):
+        return None
+    if kept is None:
+        return None
+    retail = Dol(kept)
+    if retail.sha1() != info.dol_sha1:
+        return None
+
+    def read(address: int, length: int) -> Optional[bytes]:
+        try:
+            return retail.read(address, length)
+        except DolError:
+            return None
+    return read
 
 
 def _installed(dol: Dol) -> bool:
@@ -123,7 +143,8 @@ class GameCodePatch(O.Op):
     def _session(self, state: O.State):
         from ..game_code.catalog import Session
         dol, version = _open(state)
-        return dol, Session(dol, versions.VERSIONS[version])
+        info = versions.VERSIONS[version]
+        return dol, Session(dol, info, _retail_reader(state, info))
 
     def _state(self, state: O.State):
         from ..game_code.catalog import State

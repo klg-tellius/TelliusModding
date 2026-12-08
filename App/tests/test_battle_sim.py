@@ -97,6 +97,17 @@ class ForecastTests(unittest.TestCase):
         a.skills, a.hp = ["SID_WRATH_TEST"], 15
         self.assertEqual(rules.side(a, d).crit, 30 + 5 + 50 - 5)
 
+    def test_nostr_damage_ignores_strength(self):
+        # RD bowguns (Game Code weapon.nostr): Might alone, effectiveness still triples it
+        bowgun = Weapon("IID_BOWGUN", "bow", "bow", might=24, hit=100, weight=12, min_range=1, max_range=2,
+                        effective=frozenset({"fly"}), properties=frozenset({"nostr"}))
+        strong, weak = unit(stats=(30, 20, 5, 10, 10, 5, 5, 3), weapon=bowgun), unit(weapon=bowgun)
+        self.assertEqual(self.rules.side(strong, unit(), distance=1).atk, 24)
+        self.assertEqual(self.rules.side(weak, unit(), distance=1).atk, 24)
+        flier = unit("P", categories=frozenset({"fly"}))
+        plain = self.rules.side(unit(weapon=BOW), flier, distance=2)
+        self.assertEqual(self.rules.side(weak, flier, distance=2).atk, plain.atk - 10 - 2 * 6 + 2 * 24)
+
     def test_blessed_armor(self):
         f = self.rules.side(unit(), unit(blessed_armor=True))
         self.assertEqual(f.atk, 0)

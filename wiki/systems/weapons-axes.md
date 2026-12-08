@@ -36,7 +36,7 @@ The table lists every weapon of this type in the retail North American data (`FE
     <tr><td>Killer Axe</td><td>C</td><td class="num">12</td><td class="num">65</td><td class="num">30</td><td class="num">12</td><td class="num">1</td><td class="num">20</td><td class="num">1000</td><td></td></tr>
     <tr><td>Poleax</td><td>D</td><td class="num">10</td><td class="num">60</td><td class="num">0</td><td class="num">18</td><td class="num">1</td><td class="num">18</td><td class="num">810</td><td>effective vs Cavalry</td></tr>
     <tr><td>Hammer</td><td>D</td><td class="num">10</td><td class="num">55</td><td class="num">0</td><td class="num">20</td><td class="num">1</td><td class="num">20</td><td class="num">800</td><td>effective vs Armor</td></tr>
-    <tr><td>Devil Axe</td><td>E</td><td class="num">18</td><td class="num">55</td><td class="num">0</td><td class="num">18</td><td class="num">1</td><td class="num">20</td><td class="num">900</td><td></td></tr>
+    <tr><td>Devil Axe</td><td>E</td><td class="num">18</td><td class="num">55</td><td class="num">0</td><td class="num">18</td><td class="num">1</td><td class="num">20</td><td class="num">900</td><td>see below</td></tr>
     <tr><td>Hand Axe</td><td>E</td><td class="num">7</td><td class="num">55</td><td class="num">0</td><td class="num">13</td><td class="num">1–2</td><td class="num">25</td><td class="num">375</td><td></td></tr>
     <tr><td>Tomahawk</td><td>B</td><td class="num">13</td><td class="num">65</td><td class="num">0</td><td class="num">17</td><td class="num">1–2</td><td class="num">15</td><td class="num">5550</td><td></td></tr>
     <tr><td>Bolt Axe</td><td>B</td><td class="num">10</td><td class="num">70</td><td class="num">0</td><td class="num">12</td><td class="num">1–2</td><td class="num">25</td><td class="num">3750</td><td>effective vs Dragon laguz</td></tr>
@@ -45,3 +45,5 @@ The table lists every weapon of this type in the retail North American data (`FE
     <tr><td>Urvan</td><td>S</td><td class="num">18</td><td class="num">70</td><td class="num">5</td><td class="num">18</td><td class="num">1</td><td class="num">20</td><td class="num">6000</td><td>Res +3 while equipped</td></tr>
   </tbody></table>
 </div>
+
+**Devil Axe.** Its description says it can hurt its wielder, but nothing in the game does so: the item carries no property, and the strike code has no branch that damages the attacker. It is a heavy E-rank axe. It also has no battle table, so battle scenes draw its wielder empty-handed although its model is on the disc. The Game Code patch **Weapon effects from other Fire Emblem games** adds the `devil` property, which gives it the Game Boy Advance curse. <span class="confidence confidence--strong">static</span>

@@ -1115,3 +1115,7 @@ from . import chapter_jump  # noqa: E402,F401  (registers the boot-into-a-chapte
 from . import promotion  # noqa: E402,F401  (registers the promotion weapon-rank patch)
 from . import phase_control  # noqa: E402,F401  (registers the army phase controllers)
 from . import three_tier_code  # noqa: E402,F401  (registers three-tier promotion hooks)
+from . import laguz_weapons  # noqa: E402,F401  (registers the laguz items and weapon-rule patches)
+from . import summon  # noqa: E402,F401  (registers the Summon item and Phantom hooks)
+from . import series_weapons  # noqa: E402,F401  (registers nocounter/eclipse/sleephit/devil)
+from . import bound  # noqa: E402,F401  (registers the bound item property)

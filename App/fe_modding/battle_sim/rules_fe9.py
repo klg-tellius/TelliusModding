@@ -209,11 +209,19 @@ class Fe9Rules:
     def triangle(unit: Combatant, target: Combatant) -> int:
         a = unit.weapon.weapon_type if unit.weapon else None
         b = target.weapon.weapon_type if target.weapon else None
-        if a and _TRIANGLE_BEATS.get(a) == b:
-            return 1
-        if b and _TRIANGLE_BEATS.get(b) == a:
-            return -1
-        return 0
+        if not (a and b):   # an unarmed side has no triangle row (type 0xC)
+            return 0
+        if _TRIANGLE_BEATS.get(a) == b:
+            result = 1
+        elif _TRIANGLE_BEATS.get(b) == a:
+            result = -1
+        else:
+            return 0
+        # reaver weapons (revatr) reverse both sides; two reavers cancel (build_strike_forecast_log)
+        for w in (unit.weapon, target.weapon):
+            if "revatr" in w.properties:
+                result = -result
+        return result
 
     def side(self, unit: Combatant, target: Combatant, distance: int = 1) -> SideForecast:
         f = SideForecast()
@@ -229,7 +237,14 @@ class Fe9Rules:
         f.effective = self.effective(unit, target)
         f.triangle = self.triangle(unit, target)
         might = w.might * (EFFECTIVE_MIGHT_MULTIPLIER if f.effective else 1)
-        f.atk = self.stat(unit, MAG if f.magic else STR) + might + f.triangle * FORMULAS["triangle_atk"]
+        power = 0 if "nostr" in w.properties else self.stat(unit, MAG if f.magic else STR)   # weapon.nostr
+        f.atk = power + might + f.triangle * FORMULAS["triangle_atk"]
+        if "eclipse" in w.properties:   # weapon.series: a hit deals half the target's current HP
+            f.notes.append("eclipse: a hit deals half the target's HP")
+        if "sleephit" in w.properties:
+            f.notes.append("a hit puts the target to sleep" + (" (boss: immune)" if target.boss else ""))
+        if "devil" in w.properties:
+            f.notes.append(f"devil: {max(0, 31 - self.stat(unit, LCK))} % chance a hit hurts the wielder")
         if target.blessed_armor and "weakA" not in w.properties:
             f.atk = 0
             f.notes.append("blessed armour: Attack 0")
@@ -272,4 +287,8 @@ class Fe9Rules:
         return f
 
     def forecast(self, attacker: Combatant, defender: Combatant, distance: int = 1) -> Forecast:
-        return Forecast(self.side(attacker, defender, distance), self.side(defender, attacker, distance), distance)
+        a, d = self.side(attacker, defender, distance), self.side(defender, attacker, distance)
+        if attacker.weapon and "nocounter" in attacker.weapon.properties and d.can_attack:
+            d.can_attack = False   # weapon.series: the target of a nocounter weapon cannot strike back
+            d.notes.append("cannot counter (nocounter)")
+        return Forecast(a, d, distance)

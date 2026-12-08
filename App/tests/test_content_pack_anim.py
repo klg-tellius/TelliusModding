@@ -120,6 +120,24 @@ class GameCodePatchOpTests(_Project):
         R.remove(self.project, plan)
         self.assertEqual(self.project.files.read("sys/main.dol"), US_DOL.read_bytes())
 
+    def test_shared_patch_stays_until_its_last_user_goes(self):
+        """Two packs list one patch; removing the one that turned it on hands it to the other, which turns it
+        off when it goes. ``weapon.series`` reverts a long hashed edit, so this also needs the retail reader."""
+        first = Pack("a", "1", "por", ops=[{"kind": "game_code.patch", "id": "weapon.series"},
+                                          {"kind": "game_code.patch", "id": "weapon.nostr"}])
+        second = Pack("b", "1", "por", ops=[{"kind": "game_code.patch", "id": "weapon.series"}])
+        self.install(first)
+        self.install(second)
+        plan = R.prepare_remove(self.project, "a")
+        self.assertIn("kept     game_code.patch weapon.series: b uses it too", [i.line() for i in plan.items])
+        R.remove(self.project, plan)
+        series = O.build_op({"kind": "game_code.patch", "id": "weapon.series"}, 0, "por")
+        nostr = O.build_op({"kind": "game_code.patch", "id": "weapon.nostr"}, 0, "por")
+        self.assertEqual(series.check(O.State(self.project)).status, O.SKIP)     # still on
+        self.assertEqual(nostr.check(O.State(self.project)).status, O.ADD)       # a's own patch went
+        R.remove(self.project, R.prepare_remove(self.project, "b"))
+        self.assertEqual(self.project.files.read("sys/main.dol"), US_DOL.read_bytes())
+
     def test_unknown_patch_is_an_error(self):
         from fe_modding.content import install as I
         pack = Pack("x", "1", "por", ops=[{"kind": "game_code.patch", "id": "no.such.patch"}])

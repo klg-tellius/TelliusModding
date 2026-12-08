@@ -617,6 +617,76 @@ class RetailCatalogTests(unittest.TestCase):
             self.skipTest(f"no retail DOLs in {RETAIL_DIR}")
 
 
+    def test_laguz_weapon_patches_apply_together_and_revert(self):
+        """Olivi / Gem, nostr, knife ranks and beorc strikes (laguz_weapons.py), with the untransformed-attack
+        row they sit next to: all apply on one DOL, the Olivi amount is a tunable, and reverting is exact."""
+        ids = ("laguz.items", "weapon.nostr", "weapon.knife_rank", "weapon.strike_skill",
+               "laguz.untransformed_attack")
+        amount = CATALOG.entries["laguz.olivi_amount"]
+        found = 0
+        for code in entries.ALL:
+            path = RETAIL_DIR / f"{code}.dol"
+            if not path.is_file():
+                continue
+            found += 1
+            with self.subTest(code):
+                dol = Dol.open(path)
+                before = dol.sha1()
+                session = Session(dol, versions.VERSIONS[code], Dol.open(path).read)
+                for patch_id in ids:
+                    self.assertEqual(session.status(CATALOG.entries[patch_id]).state, State.ORIGINAL, patch_id)
+                    session.set_patch(CATALOG.entries[patch_id], True)
+                for patch_id in ids:
+                    self.assertEqual(session.status(CATALOG.entries[patch_id]).state, State.APPLIED, patch_id)
+                self.assertEqual(session.status(amount).value, 10)
+                session.set_tunable(amount, 7)
+                self.assertEqual(session.status(amount).value, 7)
+                self.assertEqual(session.status(CATALOG.entries["laguz.items"]).state, State.APPLIED)
+                session.set_tunable(amount, 10)
+                for patch_id in ids:
+                    session.set_patch(CATALOG.entries[patch_id], False)
+                self.assertEqual(dol.sha1(), before)
+        if not found:
+            self.skipTest(f"no retail DOLs in {RETAIL_DIR}")
+
+    def test_knife_ranks_leave_the_sword_gate_alone(self):
+        """Knife ranks live in the sword byte; swords stay closed to a class with no sword letter because the
+        type-0 branch of check_equipment_restrictions (class rank byte 0 -> SID_EQSW 0x24 or rank 0) and the
+        effective-rank getter keep their retail bytes."""
+        sword_paths = {"GFEE01": ((0x800944A0, 0x800945E0), (0x80092B0C, 0x80092BA0))}
+        ids = ("laguz.items", "weapon.nostr", "weapon.knife_rank", "weapon.strike_skill",
+               "laguz.untransformed_attack")
+        for code, ranges in sword_paths.items():
+            path = RETAIL_DIR / f"{code}.dol"
+            if not path.is_file():
+                self.skipTest(f"no retail DOLs in {RETAIL_DIR}")
+            dol = Dol.open(path)
+            before = [dol.read(start, end - start) for start, end in ranges]
+            self.assertIn(bytes.fromhex("38800024"), before[0])          # li r4,0x24 (SID_EQSW) for swords
+            session = Session(dol, versions.VERSIONS[code], Dol.open(path).read)
+            for patch_id in ids:
+                session.set_patch(CATALOG.entries[patch_id], True)
+            self.assertEqual([dol.read(start, end - start) for start, end in ranges], before)
+
+    def test_laguz_weapon_cave_code_stays_clear_of_other_cave_edits(self):
+        from fe_modding.game_code import laguz_weapons
+        ours = {e.id for e in CATALOG.entries.values() if e.id in (
+            "laguz.items", "weapon.nostr", "weapon.knife_rank", "weapon.strike_skill")}
+        self.assertEqual(len(ours), 4, laguz_weapons.__name__)
+        for code in entries.ALL:
+            spans = []
+            for entry in CATALOG.entries.values():
+                for edit in getattr(entry, "versions", {}).get(code, ()):
+                    if isinstance(edit, Edit) and in_cave(edit.address):
+                        spans.append((edit.address, edit.address + len(edit.patched), entry.id))
+            mine = [s for s in spans if s[2] in ours]
+            self.assertTrue(mine, code)
+            for start, end, owner in mine:
+                for other_start, other_end, other in spans:
+                    if other != owner and start < other_end and other_start < end:
+                        self.fail(f"{code}: {owner} {start:08X}-{end:08X} overlaps {other}")
+                self.assertLessEqual(end, CAVE_ADDRESS + 0x1700, f"{owner} runs into the chapter-flow table")
+
 class EditorTests(unittest.TestCase):
     """CodeEditor on a scratch copy of a retail extraction (skipped without the retail DOLs)."""
 

@@ -527,3 +527,44 @@ CHECKS.append(Check("MM2", "por", "Pack v0.2: Siege Master map model (player) fi
                     play=play_safe(attack_play("PID_IKE", PLACED_TARGET, battle=BATTLE + SHOT, menu_shots=True)),
                     judge=judge_map_model, fixture=fixture_map_models("JID_SIEGEMASTER"),
                     start=Jump(2), retail=False, minutes=8.0))
+
+
+# -- pack v0.3 battle models: bal1 / bal2 (archer / sniper bodies without the bow, arrow and quiver) -----------------
+#: a ballista shot plays on the map (``sh``), so the battle scene only shows the body in a bow fight: Ike in the class
+#: (its own battle model, no character AIDs) shoots a Steel Bow at the bandit two tiles west; the scene's frames must
+#: show one bow (the weapon model in hand) and no quiver on the back.
+BOW_TARGET = (10, 17)
+
+
+def fixture_battle_models(jid: str):
+    def fixture(ctx):
+        from fe_modding.formats import dispo, fe8data
+        _install_pack(ctx)
+        bow = next(i for i in ctx.data.items if i.iid == "IID_STEELBOW")
+        ctx.fe8 = fe8data.patch_item_field(ctx.fe8, bow.index, "hit", 255)
+        ctx.set_class(jid, weapon_ranks="---S-----")
+        ctx.set_character("PID_IKE", jid=jid, aid_unpromoted=None, aid_promoted=None, weapon_ranks="---S-----")
+        _move_bandit(ctx, BOW_TARGET)
+        field = dispo.FIELD
+        docs = {n: d for n, d in ctx.dispos("bmap02").items() if n == "dispos_h.bin"}
+        for doc in docs.values():
+            ike = next(u for s in doc.sections for u in s.units if u[field["pid"]] == "PID_IKE")
+            if ike[field["jid"]]:
+                ike[field["jid"]] = jid
+            for slot in range(8):
+                ike[field[f"item{slot}"]] = (["IID_STEELBOW"] + [0] * 8)[slot]
+        ctx.write_dispos("bmap02", docs)
+        ctx.facts.update(tile=list(BOW_TARGET), jid=jid)
+    return fixture
+
+
+def judge_battle_model(mod, _retail, facts):
+    hit = mod.get("target_hp_after", 0) < mod.get("before", {}).get("target_hp", 0)
+    return hit, (f"{facts['jid']} shot the bandit ({mod.get('before', {}).get('target_hp')} -> "
+                 f"{mod.get('target_hp_after')} HP); look at battle_*.png: one bow, no quiver")
+
+
+for _cid, _jid in (("BM1", "JID_BALLISTICIAN"), ("BM2", "JID_SIEGEMASTER")):
+    CHECKS.append(Check(_cid, "por", f"Pack v0.3: {_jid[4:].title()} battle model shoots a bow (no quiver, one bow)",
+                        [], play=attack_play("PID_IKE", BOW_TARGET, menu_shots=True), judge=judge_battle_model,
+                        fixture=fixture_battle_models(_jid), start=Jump(2), retail=False, minutes=8.0))

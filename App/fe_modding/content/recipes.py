@@ -7,6 +7,7 @@ A pack can then hold only original work (drawn icons, stats, timings) and rebuil
 - ``effect.merge``: two effect packs played as one (``delay`` frames between them; :mod:`..formats.effect_merge`).
 - ``effect.recolor``: an effect pack with its texture recoloured (``shift`` degrees, or tinted to ``hue``).
 - ``icon.from_disc``: an icon cell copied from a disc's sheet, allocated like ``icon.add``.
+- ``file.from_disc``: a file copied as it is from a disc (a Radiant Dawn weapon model, ``xwp/<name>/<name>.cmp``).
 
 Inputs name where a file comes from: ``"rd:yme/EID_K_WORM.cmp"`` (a Radiant Dawn disc in the vanilla store),
 ``"por:..."`` (a Path of Radiance disc), or a bare path / ``"project:..."`` (the project being installed into, as
@@ -164,6 +165,15 @@ class EffectRecolor(Recipe):
         return effects.build_effect_pack(effects.rename_pack(parts, self._name()))
 
 
+class FileFromDisc(Recipe):
+    """``file.from_disc``: ``source`` (``rd:xwp/kard/kard.cmp``) copied unchanged to ``path``."""
+
+    kind = "file.from_disc"
+
+    def produce(self, state: O.State) -> bytes:
+        return read_source(state, self._require("source"), "rd")
+
+
 class IconFromDisc(O.IconAdd):
     """``icon.from_disc``: the ``cell`` of image ``image`` in ``file`` (default ``window/icon.tpl``) on disc
     ``source`` (``rd`` or ``por``), ``size`` pixels square (default: the target sheet's), as a new icon of
@@ -201,5 +211,5 @@ class IconFromDisc(O.IconAdd):
         return self._with(state, lambda: super(IconFromDisc, self).still_ours(state, undo))
 
 
-O.register(EffectPortRd, EffectMerge, EffectRecolor, IconFromDisc)
+O.register(EffectPortRd, EffectMerge, EffectRecolor, FileFromDisc, IconFromDisc)
 O.ALLOCATING = O.ALLOCATING + ("icon.from_disc",)
