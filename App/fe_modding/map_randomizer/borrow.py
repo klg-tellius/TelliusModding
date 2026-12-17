@@ -42,8 +42,9 @@ from fe_modding.map_randomizer.goals import COMPLETE, GOAL_BITS
 
 #: Path of Radiance story chapters and Radiant Dawn battle maps by playable size (the squares inside the map's
 #: border): small (up to 300), medium (up to 470), large (up to 620), huge, and tiny (the Prologue, the Black
-#: Knight's duel and Radiant Dawn's smallest maps; 1-3 plays as a small map, its border set wide). Chapter 17's parts hand over to each other and stay out, and so
-#: does Radiant Dawn's biggest map (1-6, 1591 squares). The tiny pool is last, so the others keep their numbers.
+#: Knight's duel and Radiant Dawn's smallest maps; 1-3 plays as a small map, its border set wide). Chapter 17's
+#: parts hand over to each other and stay out, and so does Radiant Dawn's biggest map (1-6, 1591 squares). The tiny
+#: pool is last, so the others keep their numbers.
 POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("C02", "C03", "C04", "C05", "C06"),
      ("bmap0102", "bmap0103", "bmap0104", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",

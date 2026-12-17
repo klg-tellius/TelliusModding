@@ -190,3 +190,21 @@ class DiscTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlayerSquaresOntoGrid(unittest.TestCase):
+    """Radiant Dawn's player squares can sit past the grid border (rd0407a's first group does): they move onto it."""
+
+    class _Ground:
+        box = (2, 8, 2, 8)
+
+        def stands(self, _jid, x, y):
+            return 2 <= x < 8 and 2 <= y < 8 and (x, y) != (5, 7)
+
+    def test_squares_past_the_border_move_in_keeping_order(self):
+        out = R.onto_grid([(5, 9), (3, 3), (5, 8), (3, 3)], self._Ground())
+        self.assertEqual(out[1], (3, 3))
+        self.assertEqual(len(out), 3)
+        self.assertTrue(all(self._Ground().stands("", *q) for q in out))
+        self.assertEqual(out[0], (5, 6))  # (5, 7) is a wall: the nearest free square (ties go north)
+        self.assertEqual(out[2], (4, 7))

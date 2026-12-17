@@ -485,8 +485,9 @@ def _rd_units(rd_dir: Path, old: str):
                 continue
             kind = m.group(1)
             if kind.startswith("mikata"):
+                # (where they end up: Radiant Dawn walks some in from past the map's edge)
                 if rank in ("c", "n"):
-                    squares += [(u[F["pos_x"]], u[F["pos_y"]]) for u in s.units]
+                    squares += [(u[F["pos2_x"]], u[F["pos2_y"]]) for u in s.units]
                 continue
             if shuffle._EVENT_GROUP.search(kind) or kind.endswith("ev") or not re.match(r"(teki|z\d)", kind):
                 continue
@@ -584,7 +585,12 @@ class Ground:
         return x0 <= x < x1 and y0 <= y < y1
 
     def stands(self, jid, x: int, y: int) -> bool:
-        if not self.inside(x, y):
+        return self.inside(x, y) and self.walks(jid, x, y)
+
+    def walks(self, jid, x: int, y: int) -> bool:
+        """Whether a unit of class ``jid`` can be on a square of the map, past its grid or not (where the story
+        walks people)."""
+        if not (0 <= x < self.w and 0 <= y < self.h):
             return False
         cls = self.data.classes.get(jid) if isinstance(jid, str) else None
         t = self.data.terrain.get(self.grid[x][y])
@@ -937,12 +943,37 @@ def place_allies(units: list, ground: Ground, squares: list, taken: set) -> list
     return out
 
 
+#: A unit on foot, for the player squares
+_FOOT = "JID_RANGER"
+
+
+def onto_grid(squares: list, ground: Ground) -> list:
+    """The player squares, each one past the playable grid (or that a unit on foot cannot stand on) moved to the
+    nearest free one inside it that it can: Radiant Dawn's grid border does not bound its armies' squares the way
+    Path of Radiance's does (rd0407a's first player group stands wholly past it), and a unit past the grid never
+    gets a turn."""
+    x0, x1, y0, y1 = ground.box
+    inside = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if ground.stands(_FOOT, x, y)]
+    good = {q for q in squares if ground.stands(_FOOT, *q)}
+    out: list = []
+    for x, y in squares:  # (in order: the first square is the commander's)
+        if (x, y) in good:
+            if (x, y) not in out:
+                out.append((x, y))
+            continue
+        free = [q for q in inside if q not in out and q not in good]
+        if free:
+            out.append(min(free, key=lambda q: (abs(q[0] - x) + abs(q[1] - y), q[1], q[0])))
+    return out
+
+
 def place_armies(enemies: list, squares: list, sources: dict, old: str, new: str, ground: Ground,
                  armies: dict[str, SlotArmy], map_waves, allies_out: Optional[dict] = None,
                  least: tuple[int, int] = (MIN_ENEMIES, MIN_SQUARES)):
     """:func:`convert_units` from a map's enemies (``_Rd``: their groups, ranks and squares), player squares and
     waves ``(turn, phase, [group])``, whichever game they come from; ``sources``: the ranks each difficulty's
     squares come from."""
+    squares = onto_grid(squares, ground)
     if len([e for e in enemies if e.group == "first" and e.rank in sources["n"]]) < least[0]:
         raise RdMapError(f"{old}: fewer than {least[0]} starting enemies to bring over")
     if len(squares) < least[1]:

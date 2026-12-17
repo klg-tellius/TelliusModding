@@ -14,9 +14,15 @@ class _Ground:
     def __init__(self, w, h, box, walls=()):
         self.w, self.h, self.box, self.walls = w, h, box, set(walls)
 
-    def stands(self, jid, x, y):
+    def inside(self, x, y):
         x0, x1, y0, y1 = self.box
-        return x0 <= x < x1 and y0 <= y < y1 and (x, y) not in self.walls
+        return x0 <= x < x1 and y0 <= y < y1
+
+    def walks(self, jid, x, y):
+        return 0 <= x < self.w and 0 <= y < self.h and (x, y) not in self.walls
+
+    def stands(self, jid, x, y):
+        return self.inside(x, y) and self.walks(jid, x, y)
 
 
 class PrologueTest(unittest.TestCase):
@@ -41,13 +47,23 @@ class PrologueTest(unittest.TestCase):
         self.assertFalse(to.exact)
         placed = [to(*sq) for sq in P._PLACED]
         self.assertEqual(len(set(placed)), len(placed))  # (its people start apart)
-        self.assertTrue(all(ground.stands(P.FOOT, *to(x, y)) for x, y in P.SQUARES if (x, y) != P._PARKED))
+        self.assertTrue(all(ground.stands(P.FOOT, *to(x, y)) for x, y in P.SQUARES
+                            if (x, y) != P._PARKED and (x, y) not in P._ASIDE))
+
+    def test_people_out_of_the_way_stay_past_the_grid(self):
+        # (Greil, once he joins, attacks every unit he can reach: Mist and beaten Boyd stand where none can walk)
+        ground = _Ground(11, 10, (1, 10, 1, 9))
+        to = P.layout(ground)
+        aside = [to(*sq) for sq in P._ASIDE]
+        self.assertEqual(len(set(aside)), len(aside))
+        self.assertTrue(all(ground.walks(P.FOOT, *q) and not ground.inside(*q) for q in aside))
+        self.assertEqual(to(1, 5)[0], 0)  # (Boyd's spot, left of the grid as on his own map)
 
     def test_a_squeezed_layout_stays_on_ground_it_can_walk_over(self):
         # (a wall across the map at column 4: the bigger side, right of it, takes everyone)
         ground = _Ground(11, 10, (1, 10, 1, 9), walls={(4, y) for y in range(10)})
         to = P.layout(ground)
-        self.assertTrue(all(to(x, y)[0] > 4 for x, y in P.SQUARES if (x, y) != P._PARKED))
+        self.assertTrue(all(to(x, y)[0] > 4 for x, y in P.SQUARES if (x, y) != P._PARKED))  # (past the grid too)
 
     def test_boyd_walks_in_straight(self):
         # (a wall right above his battle square: he starts on it)

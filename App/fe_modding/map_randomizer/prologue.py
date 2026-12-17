@@ -7,9 +7,10 @@ when Boyd falls. Its scenes put its people on set squares and walk them along se
 every square the script uses (:data:`SQUARES`) inside the Prologue's playable grid is one a unit on foot can stand
 on, inside the map's playable grid (the squares past it, where people walk in from, need only be on the map).
 A map where it does not fit gets the layout squeezed onto its grid (:func:`squeezed`), onto squares a unit on
-foot can all walk between: its people start closer together, and each walk of its opening is a walk to where it ended. The map's units get the Prologue's own groups
-(``bmap01_*``, every square moved) and the Prologue's script has every square it names moved the same way
-(:func:`moved_source`).
+foot can all walk between: its people start closer together, each walk of its opening is a walk to where it ended,
+and the squares where people stand out of the way stay past the grid (:data:`_ASIDE`). The map's units get the
+Prologue's own groups (``bmap01_*``, every square moved) and the Prologue's script has every square it names moved
+the same way (:func:`moved_source`).
 """
 from __future__ import annotations
 
@@ -110,6 +111,12 @@ _BOYD_FROM, _BOYD_TO, _BOYD_WALK = (9, 0), (9, 7), 4
 #: Where it parks Boyd through the opening scene (and Greil's and Boyd's unused groups): out of sight, past the grid;
 #: a squeezed layout keeps it in the map's far corner when the map has room past its grid
 _PARKED = (15, 13)
+#: Where its people stand out of the way: Mist and Greil watch the fight from (5, 2) and (6, 2), Boyd goes to (1, 5)
+#: once beaten. All three are past the grid, where nobody can walk: Greil, once he joins, attacks every unit he can
+#: reach. A squeezed layout keeps them past the map's grid, on squares they can walk to from it
+_ASIDE = ((5, 2), (6, 2), (1, 5))
+#: The classes that walk there (Mist, Greil, Boyd)
+_ASIDE_CLASSES = ("JID_CLERIC/F", "JID_HERO_G", "JID_FIGHTER")
 
 
 class Layout:
@@ -144,10 +151,23 @@ def _reachable(ground) -> list[tuple[int, int]]:
     return sorted(best, key=lambda q: (q[1], q[0]))
 
 
+def _aside(ground, open_: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The squares past the map's grid that Mist, Greil and Boyd can all walk to from its open stretch."""
+    seen = set(open_)
+    todo = list(open_)
+    while todo:
+        x, y = todo.pop()
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if q not in seen and all(ground.walks(j, *q) for j in _ASIDE_CLASSES):
+                seen.add(q)
+                todo.append(q)
+    return sorted((q for q in seen if not ground.inside(*q)), key=lambda q: (q[1], q[0]))
+
+
 def squeezed(ground: rd_maps.Ground) -> Layout | None:
     """The Prologue's playable grid scaled onto the map's, each square to the nearest one of the largest stretch a
-    unit on foot can walk all over (the squares past it, onto the grid's edge); the squares its people are first placed on kept apart. None on a
-    map with too few such squares."""
+    unit on foot can walk all over (the squares past it, onto the grid's edge, but :data:`_ASIDE`'s, kept past it);
+    the squares its people are first placed on kept apart. None on a map with too few such squares."""
     _check(ground)
     x0, x1, y0, y1 = ground.box
     open_ = _reachable(ground)
@@ -155,9 +175,11 @@ def squeezed(ground: rd_maps.Ground) -> Layout | None:
         return None
     bx0, bx1, by0, by1 = _BOX
 
+    def unclamped(x: int, y: int) -> tuple[float, float]:
+        return x0 + (x - bx0) * (x1 - 1 - x0) / (bx1 - 1 - bx0), y0 + (y - by0) * (y1 - 1 - y0) / (by1 - 1 - by0)
+
     def scaled(x: int, y: int) -> tuple[float, float]:
-        fx = x0 + (x - bx0) * (x1 - 1 - x0) / (bx1 - 1 - bx0)
-        fy = y0 + (y - by0) * (y1 - 1 - y0) / (by1 - 1 - by0)
+        fx, fy = unclamped(x, y)
         return min(max(fx, x0), x1 - 1), min(max(fy, y0), y1 - 1)
 
     taken: set[tuple[int, int]] = set()
@@ -181,6 +203,12 @@ def squeezed(ground: rd_maps.Ground) -> Layout | None:
     memo[_BOYD_FROM] = (bx, by - steps)
     if x1 < ground.w and y1 < ground.h:
         memo[_PARKED] = (ground.w - 1, ground.h - 1)
+    aside = [q for q in _aside(ground, open_) if q != memo.get(_PARKED)]
+    for sq in _ASIDE:
+        if aside:
+            fx, fy = unclamped(*sq)
+            memo[sq] = min(aside, key=lambda q: ((q[0] - fx) ** 2 + (q[1] - fy) ** 2, q[1], q[0]))
+            aside.remove(memo[sq])
 
     def to(x: int, y: int) -> tuple[int, int]:
         if (x, y) not in memo:
