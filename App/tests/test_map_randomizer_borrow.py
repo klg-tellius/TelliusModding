@@ -39,9 +39,9 @@ class BorrowTest(unittest.TestCase):
     def test_own_goal_slots_get_no_goal_kinds(self):
         self.assertEqual(set(B.OWN_GOAL), {"C01", "C29", "C31"})
 
-    def test_the_prologue_keeps_its_map(self):
-        # (its script needs Greil on the map and walks him to (3, 6); its map still lends itself to the duel)
-        self.assertIn("C01", B.OWN_MAP)
+    def test_the_prologue_moves_whole(self):
+        # (its scenes walk its people on set squares: it moves onto a borrowed map by one offset, prologue.py)
+        self.assertNotIn("C01", B.OWN_MAP)
         self.assertIn("C01", B.POOLS[B.TINY][0])
         self.assertIn("after_action", B.OWN_GOAL["C31"])  # (Ashnard's second form on Hard)
 

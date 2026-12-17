@@ -37,7 +37,7 @@ from pathlib import Path
 from fe_modding.formats import dispo, map_file
 from fe_modding.formats.cmb import compile_source, write_cmb
 from fe_modding.formats.cmb.source_tools import function_spans
-from fe_modding.map_randomizer import goals, markers, rd_maps, shuffle, villages
+from fe_modding.map_randomizer import goals, markers, prologue, rd_maps, shuffle, villages
 from fe_modding.map_randomizer.goals import COMPLETE, GOAL_BITS
 
 #: Path of Radiance story chapters and Radiant Dawn battle maps by playable size (the squares inside the map's
@@ -70,9 +70,9 @@ OWN_GOAL: dict[str, frozenset[str]] = {
     "C29": frozenset(),
     "C31": frozenset({"after_action"}),
 }
-#: Slots that never fight on another map (their map still lends itself): the Prologue, whose script needs Greil
-#: standing on the map and walks him to (3, 6) when Boyd falls, after an opening scene that empties the map
-OWN_MAP = frozenset({"C01"})
+#: Slots that never fight on another map (their map still lends itself). The Prologue does, but whole: its scenes
+#: walk its people on set squares, so its layout moves onto the map (:mod:`prologue`)
+OWN_MAP: frozenset[str] = frozenset()
 SIZE_LIMITS = (300, 470, 620)
 
 #: The seize goal's placeholder square (the others are goals.py's)
@@ -312,6 +312,11 @@ def build_all(por_files: Path, rd_files: Path | None, out_dir: Path) -> tuple[li
         for name, own, battle_map, enemies, squares, waves, ranks, map_cmp, setup, extra in maps:
             slots = {s: a for s, a in armies.items() if s != own and s not in OWN_MAP}
             ground = rd_maps.Ground(rd_maps._map_bin(map_cmp), data)
+            # (the Prologue, moved whole: on a map where its layout fits)
+            prologue_at = prologue.layout(ground) if prologue.SCRIPT in slots else None
+            if prologue.SCRIPT in slots and prologue_at is None:
+                print(f"# {prologue.SCRIPT} on {name}: no room for the Prologue", file=sys.stderr)
+                del slots[prologue.SCRIPT]
             squares = more_squares(ground, squares, enemies)
             try:
                 allies: dict = {}
@@ -331,6 +336,8 @@ def build_all(por_files: Path, rd_files: Path | None, out_dir: Path) -> tuple[li
             elif rd_villages:
                 map_cmp = villages.with_rd_kits(rd_files, map_cmp)
             vil_source = ""
+            if prologue_at is not None:
+                dispos = prologue.with_groups(por_files, dispos, name, prologue_at)
             folder = out_dir / "zmap" / "rnd" / name
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "dispos.cmp").write_bytes(dispos)
@@ -342,6 +349,15 @@ def build_all(por_files: Path, rd_files: Path | None, out_dir: Path) -> tuple[li
             map_rows.append(f'    {{{pool_index}, "{name}", "{own or ""}"}},')
             for slot in slots:
                 raw, _src = sources[slot]
+                if slot == prologue.SCRIPT:
+                    source = villages.add_placeholders(prologue.moved_source(_src, prologue_at, name))
+                    path = out_dir / "Scripts" / "rnd" / f"{slot}_on_{name}.cmb"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(write_cmb(compile_source(source, base=raw).script))
+                    # (its own goal; Greil's square as the boss's)
+                    gx, gy = prologue_at(10, 5)
+                    pair_rows.append(f'    {{"{slot}", "{name}", 0, {gx}, {gy}}},')
+                    continue
                 prep = parsed[slot].span("Opening2") is not None
                 first, wave_groups, boss_square = battles[slot]
                 flags = (ROUT_FLAG, BOSS_FLAG)
