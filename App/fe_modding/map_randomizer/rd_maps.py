@@ -678,9 +678,11 @@ def _section_headers(por_files: Path, battle_map: str) -> dict[str, int]:
 
 
 def _area_only_flags(script: "shuffle._Script", body: list[str]) -> list[str]:
-    """The flags ``body`` waits for (``if not get(...)``) that only the script's area triggers set."""
+    """The flags ``body`` waits for (``if not get(...)``, or ``and get(...)`` in a longer condition) that only the
+    script's area triggers set."""
     out = []
-    for flag in re.findall(r'^\s*if not get\("([^"]+)"\):', "\n".join(body), re.M):
+    text = "\n".join(body)
+    for flag in re.findall(r'^\s*if not get\("([^"]+)"\):', text, re.M) + re.findall(r' and get\("([^"]+)"\)', text):
         setters = [sp for sp in script.spans if f'set("{flag}")' in "\n".join(script.text(sp))]
         if setters and all("on_area" in script.decorators(sp) for sp in setters):
             out.append(flag)
@@ -726,8 +728,11 @@ def slot_allies(por_files: Path, script: "shuffle._Script", battle_map: str) -> 
     opening2 = script.span("Opening2")
     if opening2 is not None:
         # (the scene's stand-ins, PID_<name>_EV, leave with it)
-        for g, us in allies_in(script.flat_body(opening2)):
-            us = [u for u in us if not str(u[F["pid"]]).endswith("_EV")]
+        scene = script.flat_body(opening2)
+        # (Chapter 3's places Marcia only to send her off the map: she flies in later)
+        gone = set(re.findall(r'UnitEscapeByPID\("([^"]+)"\)', "\n".join(scene)))
+        for g, us in allies_in(scene):
+            us = [u for u in us if not str(u[F["pid"]]).endswith("_EV") and u[F["pid"]] not in gone]
             if us:
                 found.append(SlotAlly(g, headers.get(g, 0), us, "prep"))
     for span in script.spans:
@@ -742,6 +747,8 @@ def slot_allies(por_files: Path, script: "shuffle._Script", battle_map: str) -> 
             gates = _area_only_flags(script, body)
             if gates:
                 body = [ln for ln in body if not any(re.match(rf'^\s*if not get\("{re.escape(f)}"\):', ln) for f in gates)]
+                # (Marcia's arrival in Chapter 3: `if not get(<came>) and get(<the army walked in>):`)
+                body = [re.sub("|".join(rf' and get\("{re.escape(f)}"\)' for f in gates), "", ln) for ln in body]
                 body = _drop_returns_left(body)
                 when = re.sub(r"turn_from=0, turn_to=0", "turn_from=3, turn_to=3", when)
             for k, (g, us) in enumerate(groups):
@@ -929,13 +936,28 @@ def convert_units(rd_dir: Path, old: str, new: str, ground: Ground, armies: dict
     return place_armies(enemies, squares, RD_SOURCES, old, new, ground, armies, rd_waves)
 
 
+def walkable_from(ground: Ground, squares: list) -> set:
+    """The squares of the playable grid a unit on foot can walk to from ``squares``."""
+    seen = {q for q in squares if ground.stands(_FOOT, *q)}
+    todo = list(seen)
+    while todo:
+        x, y = todo.pop()
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if q not in seen and ground.stands(_FOOT, *q):
+                seen.add(q)
+                todo.append(q)
+    return seen
+
+
 def place_allies(units: list, ground: Ground, squares: list, taken: set) -> list:
     """An ally group beside the army: each unit on the free square nearest the army's squares that its class stands
-    on (``taken`` grows with them)."""
+    on and the army can walk to (a flier is talked to from beside it; ``taken`` grows with them)."""
     F = dispo.FIELD
     out = []
+    walk = walkable_from(ground, squares)
     for u in units:
-        for x, y in _near(ground, squares, [], taken | set(squares)):
+        near = _near(ground, squares, [], taken | set(squares))
+        for x, y in [q for q in near if q in walk] + [q for q in near if q not in walk]:
             if ground.stands(u[F["jid"]], x, y):
                 taken.add((x, y))
                 out.append(_place(u, _Site(x, y, x, y)))

@@ -208,3 +208,49 @@ class PlayerSquaresOntoGrid(unittest.TestCase):
         self.assertTrue(all(self._Ground().stands("", *q) for q in out))
         self.assertEqual(out[0], (5, 6))  # (5, 7) is a wall: the nearest free square (ties go north)
         self.assertEqual(out[2], (4, 7))
+
+
+class SlotAlliesTest(unittest.TestCase):
+    """Chapter 3's Marcia: its scene after the preparations places her only to send her away, and her arrival waits
+    for a flag only the old map's area sets."""
+
+    SOURCE = "\n".join([
+        "@on_area(x1=8, y1=8, x2=23, y2=17, side=\"player\", name=None)",
+        "def walked_in():",
+        "    set(\"came\")",
+        "",
+        "@before_phase(turn_from=0, turn_to=0, phase=\"enemy\")",
+        "def arrives():",
+        "    if not get(\"done\") and get(\"came\"):",
+        "        set(\"done\")",
+        "        InstantDispos(\"bmap04_m01_c\")",
+        ""])
+
+    def test_area_flag_inside_a_longer_condition(self):
+        script = S._Script.of("C04", self.SOURCE)
+        span = next(sp for sp in script.spans if "before_phase" in script.decorators(sp))
+        self.assertEqual(R._area_only_flags(script, script.flat_body(span)), ["came"])
+
+
+class AlliesWhereTheArmyWalks(unittest.TestCase):
+    """An ally (a flier above all) stands where the army can walk up to it, to be talked to."""
+
+    class _Ground:
+        box = (0, 6, 0, 3)
+        w, h = 6, 3
+
+        def inside(self, x, y):
+            return 0 <= x < 6 and 0 <= y < 3
+
+        def stands(self, jid, x, y):
+            if not self.inside(x, y):
+                return False
+            return jid != R._FOOT or x != 2  # (a river down column 2: fliers only)
+
+    def test_nearest_walkable_square_first(self):
+        unit = [0] * (max(dispo.FIELD.values()) + 1)
+        unit[dispo.FIELD["jid"]] = "JID_PEGASUSKNIGHT/F"
+        out = R.place_allies([unit], self._Ground(), [(1, 1)], set())
+        x, y = out[0][dispo.FIELD["pos2_x"]], out[0][dispo.FIELD["pos2_y"]]
+        self.assertNotEqual(x, 2)
+        self.assertLess(x, 2)
