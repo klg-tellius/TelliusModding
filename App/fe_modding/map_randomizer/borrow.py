@@ -42,11 +42,12 @@ from fe_modding.map_randomizer.goals import COMPLETE, GOAL_BITS
 
 #: Path of Radiance story chapters and Radiant Dawn battle maps by playable size (the squares inside the map's
 #: border): small (up to 300), medium (up to 470), large (up to 620), huge, and tiny (the Prologue, the Black
-#: Knight's duel and Radiant Dawn's smallest maps). Chapter 17's parts hand over to each other and stay out, and so
+#: Knight's duel and Radiant Dawn's smallest maps; 1-3 plays as a small map, its border set wide). Chapter 17's parts hand over to each other and stay out, and so
 #: does Radiant Dawn's biggest map (1-6, 1591 squares). The tiny pool is last, so the others keep their numbers.
 POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("C02", "C03", "C04", "C05", "C06"),
-     ("bmap0102", "bmap0104", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a", "bmap0407d")),
+     ("bmap0102", "bmap0103", "bmap0104", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",
+      "bmap0407d")),
     (("C07", "C08", "C11", "C14", "C21", "C23", "C24"),
      ("bmap0108", "bmap0111", "bmap0203", "bmap0205", "bmap0301", "bmap0307", "bmap0310", "bmap0312", "bmap0401",
       "bmap0405", "bmap0407b", "bmap0407c", "bmap0407e")),
@@ -56,7 +57,7 @@ POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("C19", "C22", "C25", "C27", "C28", "C30", "C31"),
      ("bmap0303", "bmap0308", "bmap0309", "bmap0315", "bmap0406")),
     (("C01", "C29"),
-     ("bmap0101", "bmap0103", "bmap0105", "bmap0110")),
+     ("bmap0101", "bmap0105", "bmap0110")),
 )
 #: The tiny pool: its maps need no enemy square and one player square (its slots bring few units; the Prologue's
 #: enemies come by its turns)
