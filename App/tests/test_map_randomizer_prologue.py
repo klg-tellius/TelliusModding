@@ -49,6 +49,16 @@ class PrologueTest(unittest.TestCase):
         to = P.layout(ground)
         self.assertTrue(all(to(x, y)[0] > 4 for x, y in P.SQUARES if (x, y) != P._PARKED))
 
+    def test_boyd_walks_in_straight(self):
+        # (a wall right above his battle square: he starts on it)
+        free = P.layout(_Ground(11, 10, (1, 10, 1, 9)))
+        bx, by = free(9, 7)
+        sx, sy = free(9, 0)
+        self.assertEqual(sx, bx)
+        self.assertLess(sy, by)
+        walled = P.layout(_Ground(11, 10, (1, 10, 1, 9), walls={(bx, by - 1)}))
+        self.assertEqual(walled(9, 0), walled(9, 7))
+
     def test_a_squeezed_layout_parks_boyd_out_of_sight(self):
         self.assertEqual(P.layout(_Ground(11, 10, (1, 10, 1, 9)))(15, 13), (10, 9))
 

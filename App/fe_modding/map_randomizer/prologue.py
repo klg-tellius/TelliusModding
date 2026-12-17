@@ -103,6 +103,10 @@ WALKS: dict[tuple[str, str], tuple[int, int]] = {
 }
 #: The squares its people are placed on first (their units), which a squeezed layout keeps apart
 _PLACED = ((6, 7), (3, 9), (0, 7), (10, 5), (9, 7), (9, 0))
+#: Boyd's walk-in: his group walks him from (9, 0) down to (9, 7) when the battle starts (DisposContinueSetMode), in
+#: a straight line: the game does not walk him round anything, so a squeezed layout starts him straight above his
+#: battle square, with open ground between (on it, when there is none)
+_BOYD_FROM, _BOYD_TO, _BOYD_WALK = (9, 0), (9, 7), 4
 #: Where it parks Boyd through the opening scene (and Greil's and Boyd's unused groups): out of sight, past the grid;
 #: a squeezed layout keeps it in the map's far corner when the map has room past its grid
 _PARKED = (15, 13)
@@ -165,8 +169,16 @@ def squeezed(ground: rd_maps.Ground) -> Layout | None:
         return min(pool, key=lambda q: ((q[0] - fx) ** 2 + (q[1] - fy) ** 2, q[1], q[0]))
 
     for sq in _PLACED:
+        if sq == _BOYD_FROM:
+            continue
         memo[sq] = nearest(*sq, apart=True)
         taken.add(memo[sq])
+    bx, by = memo[_BOYD_TO]
+    reach = set(open_)
+    steps = 0
+    while steps < _BOYD_WALK and (bx, by - steps - 1) in reach and (bx, by - steps - 1) not in taken:
+        steps += 1
+    memo[_BOYD_FROM] = (bx, by - steps)
     if x1 < ground.w and y1 < ground.h:
         memo[_PARKED] = (ground.w - 1, ground.h - 1)
 
