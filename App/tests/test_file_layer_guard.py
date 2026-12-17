@@ -26,6 +26,12 @@ LAYER = frozenset({
 
 #: Tools that read a plain extracted disc given on the command line, not a project.
 RETAIL_TREE_TOOLS = frozenset({
+    "fe_modding/map_randomizer/goals.py",  # the PC port's map randomizer, built from the player's disc
+    "fe_modding/map_randomizer/markers.py",
+    "fe_modding/map_randomizer/props.py",
+    "fe_modding/map_randomizer/shuffle.py",
+    "fe_modding/map_randomizer/timing.py",
+    "fe_modding/map_randomizer/villages.py",
     "tools/audit_regional_difficulty.py",
     "tools/build_hub_infinite_action_test.py",
     "tools/manifest_3d_unknowns.py",
