@@ -126,7 +126,14 @@ def door_script(rd: bytes) -> tuple[list[str], str]:
     return flags, "\n".join(lines)
 
 
+#: Radiant Dawn terrains that Path of Radiance has under the same name but with other move costs: Radiant Dawn's
+#: river is waded (its 3-7, 3-8 and 4-1 stand foot soldiers in it), Path of Radiance's only flown or sailed over.
+RD_SAME_NAME = {"川": "沼"}
+
+
 def por_terrain(name: str) -> str:
+    if name in RD_SAME_NAME:
+        return RD_SAME_NAME[name]
     if name in POR_TERRAIN:
         return name
     if name in RD_TERRAIN:
@@ -579,6 +586,9 @@ class Ground:
         b = extra.grid_buffer if extra is not None and 0 < extra.grid_buffer * 2 < min(self.w, self.h) else 0
         self.box = (b, self.w - b, b, self.h - b)
         self.data = data
+        #: While enemies are placed: the ground the army walks to (:func:`army_ground`); an enemy that cannot fly
+        #: then goes only where it stands on or beside it
+        self.reach: Optional[set] = None
 
     def inside(self, x: int, y: int) -> bool:
         x0, x1, y0, y1 = self.box
@@ -600,9 +610,20 @@ class Ground:
 
     def fits(self, jid, site: _Site) -> bool:
         """A unit of class ``jid`` can stand where the site starts and where it goes (a start past the map's
-        edge, where a unit walks in from, is the goal's)."""
+        edge, where a unit walks in from, is the goal's), and while enemies are placed, the army can get to it."""
         start = (site.x, site.y) if self.inside(site.x, site.y) else (site.x2, site.y2)
-        return self.stands(jid, *start) and self.stands(jid, site.x2, site.y2)
+        return self.stands(jid, *start) and self.stands(jid, site.x2, site.y2) and self.joins(jid, site.x2, site.y2)
+
+    def flies(self, jid) -> bool:
+        cls = self.data.classes.get(jid) if isinstance(jid, str) else None
+        return cls is not None and cls.movement_type == FLIER_MOVE_TYPE
+
+    def joins(self, jid, x: int, y: int) -> bool:
+        """While enemies are placed: a unit of class ``jid`` on the square can meet the army (it flies, or the square
+        is on the army's ground or beside it)."""
+        if self.reach is None or self.flies(jid):
+            return True
+        return any(q in self.reach for q in ((x, y), (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
 
 
 @dataclass
@@ -843,6 +864,9 @@ def _near(ground: Ground, seeds: list[tuple[int, int]], away: list[tuple[int, in
     if not seeds:
         seeds = [((ground.box[0] + ground.box[1]) // 2, (ground.box[2] + ground.box[3]) // 2)]
     squares = [(x, y) for x in range(ground.w) for y in range(ground.h) if ground.inside(x, y) and (x, y) not in taken]
+    if ground.reach is not None:
+        # (while enemies are placed: squares the army gets to, else a far square would hide every near one)
+        squares = [s for s in squares if ground.joins(None, *s)]
     for keep in _KEEP_AWAY:
         far = [s for s in squares if all(abs(s[0] - a) + abs(s[1] - b) >= keep for a, b in away)]
         if far:
@@ -868,7 +892,7 @@ def place_start(units: list, sites: list[_Site], ground: Ground, away: list[tupl
 
     def nearest(u, around):
         for x, y in _near(ground, around, away, taken):
-            if ground.stands(u[F["jid"]], x, y):
+            if ground.stands(u[F["jid"]], x, y) and ground.joins(u[F["jid"]], x, y):
                 return _Site(x, y, x, y)
         return None
 
@@ -918,7 +942,7 @@ def place_wave(units: list, sites: list[_Site], ground: Ground, away: list[tuple
             site = ring[0]
         if site is None:
             for x, y in _near(ground, [(s.x2, s.y2) for s in sites], away, set()):
-                if ground.stands(u[F["jid"]], x, y):
+                if ground.stands(u[F["jid"]], x, y) and ground.joins(u[F["jid"]], x, y):
                     site = _Site(x, y, x, y)
                     break
         if site is not None:
@@ -934,6 +958,28 @@ def convert_units(rd_dir: Path, old: str, new: str, ground: Ground, armies: dict
     ``(turn, phase, [group])``."""
     enemies, squares = _rd_units(rd_dir, old)
     return place_armies(enemies, squares, RD_SOURCES, old, new, ground, armies, rd_waves)
+
+
+#: The movement type of the classes that fly
+FLIER_MOVE_TYPE = 9
+#: Terrains that open in the battle (doors and gates): the army gets past them
+OPENS = frozenset(("扉", "城門"))
+
+
+def army_ground(ground: Ground, squares: list) -> set:
+    """The squares of the playable grid a unit on foot can walk to from the army's ``squares``, through doors and
+    gates (a locked room's enemies are met once it opens)."""
+    def open_(x, y):
+        return ground.stands(_FOOT, x, y) or (ground.inside(x, y) and ground.grid[x][y] in OPENS)
+    seen = {q for q in squares if open_(*q)}
+    todo = list(seen)
+    while todo:
+        x, y = todo.pop()
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if q not in seen and open_(*q):
+                seen.add(q)
+                todo.append(q)
+    return seen
 
 
 def walkable_from(ground: Ground, squares: list) -> set:
@@ -1005,7 +1051,10 @@ def place_armies(enemies: list, squares: list, sources: dict, old: str, new: str
     per_rank: dict[str, list] = {r: [] for r in RANKS}
     ally_sections: list = []
     battles = {}
+    reach = army_ground(ground, squares)
     for slot, army in armies.items():
+        # (enemies only where the army can get to them: Chapter 13's map's enemy ship holds the crows of its chapter)
+        ground.reach = reach
         tag = slot.lower()
         first = f"{new}_first_{tag}"
         waves = []
@@ -1029,6 +1078,7 @@ def place_armies(enemies: list, squares: list, sources: dict, old: str, new: str
                 if r == RANKS[0]:
                     waves.append((turn, phase, name))
         battles[slot] = (first, waves, boss_square)
+        ground.reach = None
         for name, by_rank in army.carried:
             for r in RANKS:
                 if by_rank.get(r):

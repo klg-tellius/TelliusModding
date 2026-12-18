@@ -20,6 +20,35 @@ class TerrainTest(unittest.TestCase):
             R.por_terrain("no such terrain")
 
 
+class ArmyGroundTest(unittest.TestCase):
+    def _ground(self, rows):
+        g = R.Ground.__new__(R.Ground)
+        g.grid = [[rows[y][x] for y in range(len(rows))] for x in range(len(rows[0]))]
+        g.w, g.h = len(rows[0]), len(rows)
+        g.box = (0, g.w, 0, g.h)
+        g.data = type("D", (), {"classes": {}, "terrain": {}})()
+        g.reach = None
+        g.walks = lambda jid, x, y: g.grid[x][y] == "."
+        return g
+
+    def test_radiant_dawn_river_is_waded(self):
+        self.assertEqual(R.por_terrain("川"), "沼")
+
+    def test_army_ground_stops_at_walls_and_goes_through_doors(self):
+        g = self._ground(["..#..",
+                          "..D..",
+                          "..#.."])
+        g.grid[2][1] = "扉"
+        reach = R.army_ground(g, [(0, 0)])
+        self.assertIn((4, 2), reach)
+        g.grid[2][1] = "#"
+        reach = R.army_ground(g, [(0, 0)])
+        self.assertNotIn((3, 0), reach)
+        g.reach = reach
+        self.assertTrue(g.joins("JID_SOLDIER", 2, 1))  # (beside the army's ground: fought from there)
+        self.assertFalse(g.joins("JID_SOLDIER", 4, 1))
+
+
 class SeqTest(unittest.TestCase):
     def test_tiers(self):
         self.assertEqual(R.rd_tier("JID_SOLDIER"), 1)
