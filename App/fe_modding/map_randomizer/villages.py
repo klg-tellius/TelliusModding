@@ -267,8 +267,17 @@ def visit_flag(k: int) -> str:
 
 
 def add_placeholders(source: str) -> str:
-    """The script with the kits' visit and destroy_house events on their placeholder squares."""
-    out = source.rstrip("\n") + "\n"
+    """The script with the kits' visit and destroy_house events on their placeholder squares, their flags registered
+    in its Startup (an event's flag only switches it off once registered: unregistered, ``set`` does nothing and the
+    house could be visited again and again)."""
+    flags = [f'    regist("{visit_flag(k)}")' for k in range(len(PLACEHOLDERS))]
+    lines = source.rstrip("\n").splitlines()
+    at = next((i for i, ln in enumerate(lines) if ln.startswith("def Startup(")), None)
+    if at is not None:
+        lines[at + 1:at + 1] = flags
+    else:
+        lines += ["", "", "@export", "def Startup():"] + flags
+    out = "\n".join(lines) + "\n"
     for k, (x, y) in enumerate(PLACEHOLDERS):
         flag = visit_flag(k)
         out += (f'\n\n# the map randomizer\'s village {k + 1}\n'

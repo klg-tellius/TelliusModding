@@ -38,6 +38,17 @@ class PlaceholderTest(unittest.TestCase):
         self.assertEqual(out.count("BuildDestruction(EventGetX(), EventGetY())"), V.KITS)
         self.assertTrue(out.startswith(SAMPLE.rstrip("\n")))
 
+    def test_the_kits_flags_are_registered_in_startup(self):
+        # (a set() on an unregistered flag does nothing: the house stayed visitable after its visit)
+        for source in (SAMPLE, SAMPLE + '\n\n@export\ndef Startup():\n    regist("x")\n'):
+            out = V.add_placeholders(source)
+            lines = out.splitlines()
+            at = lines.index("def Startup():")
+            body = lines[at + 1:at + 1 + V.KITS + 1]
+            for k in range(V.KITS):
+                self.assertIn(f'    regist("{V.visit_flag(k)}")', body)
+            self.assertEqual(out.count("def Startup():"), 1)
+
     def test_placeholders_are_inside_the_game_tables_and_off_the_maps(self):
         self.assertEqual(len(V.PLACEHOLDERS), V.KITS)
         for x, y in V.PLACEHOLDERS:
