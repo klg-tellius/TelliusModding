@@ -864,7 +864,7 @@ def _near(ground: Ground, seeds: list[tuple[int, int]], away: list[tuple[int, in
     if not seeds:
         seeds = [((ground.box[0] + ground.box[1]) // 2, (ground.box[2] + ground.box[3]) // 2)]
     squares = [(x, y) for x in range(ground.w) for y in range(ground.h) if ground.inside(x, y) and (x, y) not in taken]
-    if ground.reach is not None:
+    if getattr(ground, "reach", None) is not None:
         # (while enemies are placed: squares the army gets to, else a far square would hide every near one)
         squares = [s for s in squares if ground.joins(None, *s)]
     for keep in _KEEP_AWAY:
