@@ -152,6 +152,18 @@ def draw_icon(tpl_data: bytes, sheet: Sheet, number: int, picture: Image.Image) 
     return tpl.replace_region(tpl_data, sheet.image, sheet.cell_box(cell), picture.convert("RGBA"))
 
 
+
+def shows_picture(tpl_data: bytes, sheet: Sheet, number: int, picture: Image.Image) -> bool:
+    """Whether icon ``number`` shows ``picture``, as drawn there: a palettised sheet maps colours it lacks to its
+    nearest palette entries, so the cell is also compared with ``picture`` encoded into it."""
+    shown = cell_picture(tpl_data, sheet, number)
+    if shown is None:
+        return False
+    if same_picture(shown, picture):
+        return True
+    encoded = cell_picture(draw_icon(tpl_data, sheet, number, picture), sheet, number)
+    return encoded is not None and same_picture(shown, encoded)
+
 # --- battle-model codes and sound ids --------------------------------------------------------------------------
 
 

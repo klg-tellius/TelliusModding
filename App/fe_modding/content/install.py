@@ -61,6 +61,8 @@ class InstallPlan:
     removal: Any = None
     #: Files the plan deletes (an update whose new version no longer adds a file the old one added).
     deletions: list[str] = field(default_factory=list)
+    #: Things that do not block the install but will likely go wrong in game.
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def conflicts(self) -> list[PlannedOp]:
@@ -75,7 +77,35 @@ class InstallPlan:
         lines += ["  " + item.line() for item in self.items]
         lines += [f"  allocated @{ref}: {a['kind']} {a['number']}" for ref, a in self.allocations.items()]
         lines += [f"  problem: {p}" for p in self.problems]
+        lines += [f"  warning: {w}" for w in self.warnings]
         return "\n".join(lines)
+
+
+def missing_battle_models(state: O.State, items: list[PlannedOp]) -> list[str]:
+    """Warnings for classes the plan adds with no ``zdbx/jobList.dbx`` line of their own. The battle engine picks
+    the model code by AID, then class + character, then class; a unit that matches none gets an empty code, opens
+    ``zu/.dbx`` and its first battle stays on a black screen."""
+    from ..formats import zdbx
+    added = [i.op.target for i in items if i.op.kind == "class.add" and i.undo]
+    if not added:
+        return []
+    try:
+        entry = ops_battle.find_entry(ops_battle.read_archive(state, ops_battle.ZDBX), "zdbx/jobList.dbx")
+    except (PackError, OSError, ValueError):
+        return []
+    if entry is None:           # Radiant Dawn: no zdbx job list
+        return []
+    models = zdbx.job_list_models(entry[1].decode("shift_jis"))
+    out = []
+    for jid in added:
+        if models.get(jid):
+            continue
+        own = sorted(k.split("+", 1)[1] for k in models if k.startswith(jid + "+"))
+        only = f" Only {', '.join(own)} have a line of their own." if own else ""
+        out.append(f"Class {jid} has no battle model: zdbx/jobList.dbx has no {jid} line, so a unit of this class "
+                   f"freezes on a black screen in its first battle (the game opens zu/.dbx).{only} Add a "
+                   f'job_line.set operation, e.g. {{"kind": "job_line.set", "jid": "{jid}", "code": "fig1"}}.')
+    return out
 
 
 def backup_root(project, pack_id: str) -> Path:
@@ -161,7 +191,8 @@ def prepare(project, pack: Pack, resolutions: Optional[dict[str, str]] = None, *
                 continue
             if not found:
                 problems.append(f"{item.op.describe()} names {kind} {name}, which neither the project nor the pack has.")
-    return InstallPlan(pack, items, problems, state.changes(), renames, dict(state.allocations))
+    return InstallPlan(pack, items, problems, state.changes(), renames, dict(state.allocations),
+                       warnings=missing_battle_models(state, items))
 
 
 @dataclass
@@ -189,9 +220,12 @@ def _bases(plan: InstallPlan) -> dict[str, Optional[bytes]]:
     return bases
 
 
-def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> dict[str, Any]:
+def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]],
+            replaced: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """The pack's entry in ``installed_packs.json``. Installing a pack again over itself keeps what the first
-    install recorded for the operations and files this one leaves alone."""
+    install recorded for the operations and files this one leaves alone. ``replaced`` is the entry of the
+    version an update removes: a file it owned that the new version writes back byte for byte is no change on
+    disk, but it stays the pack's, with the old version's before-bytes."""
     previous = previous or {}
     applied = [i for i in plan.items if i.undo]
     done = {(i.op.kind, i.op.target) for i in applied}
@@ -203,6 +237,13 @@ def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> d
         if kept is None or kept["after_sha1"] != (None if base is None else sha1(base)):
             kept = {"before_sha1": None if base is None else sha1(base)}
         files[rel] = {"before_sha1": kept["before_sha1"], "after_sha1": sha1(plan.changes[rel][1])}
+    if replaced is not None and plan.removal is not None:
+        touched = {rel for i in applied for rel in i.files}
+        for rel, old in replaced.get("files", {}).items():
+            if rel in touched and rel not in files:
+                after = plan.removal.state.read(rel)
+                if after is not None and sha1(after) == old["after_sha1"]:
+                    files[rel] = {"before_sha1": old["before_sha1"], "after_sha1": old["after_sha1"]}
     return {
         "version": plan.pack.version,
         "title": plan.pack.title,
@@ -213,6 +254,7 @@ def _record(project, plan: InstallPlan, previous: Optional[dict[str, Any]]) -> d
         "ops": ops,
         "files": dict(sorted(files.items())),
         "allocations": {**previous.get("allocations", {}), **plan.allocations},
+        **({"inherited": previous["inherited"]} if previous.get("inherited") else {}),
     }
 
 
@@ -247,8 +289,11 @@ def install(project, plan: InstallPlan) -> list[str]:
     records = installed_packs(project)
     removal = plan.removal
     previous = None if removal is not None else records.get(plan.pack.id)
-    entry = _record(project, plan, previous)
+    entry = _record(project, plan, previous, records.get(plan.pack.id) if removal is not None else None)
     records[plan.pack.id] = entry
+    if removal is not None:         # an update: patches the old version shared go to the other packs using them
+        from .remove import give_over
+        give_over(records, removal)
     backups = backup_root(project, plan.pack.id)
     bases = _bases(plan)
     for rel in plan.changes:
@@ -266,5 +311,5 @@ def install(project, plan: InstallPlan) -> list[str]:
     for rel in plan.changes:
         files.note_written(rel)
     if removal is not None:
-        removal.finish(project, files, keep=set(plan.changes))
+        removal.finish(project, files, keep=set(plan.changes) | set(entry["files"]))  # carried-over files too
     return sorted(plan.changes)

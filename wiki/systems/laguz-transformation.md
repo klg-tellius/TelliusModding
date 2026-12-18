@@ -57,6 +57,10 @@ The transformed state is represented by the Lycanthrope trait supplied by the un
 
   The fixed-beast trait makes `get_effective_transform_gauge` return 20 regardless of the stored byte and excludes the unit from action and damage adjustment. This is a class/form rule, not a periodic refill.
 
+The fixed-beast trait is `SID_FIXEDBEAST` (skill bit 10). It is tested at four sites: the gauge step, the damage step and `toggle_laguz_form_if_allowed` skip the unit, and `get_effective_transform_gauge` reports 20. No vanilla class or character has it, and its name text is Japanese. A unit with it in a beast class therefore stays transformed; in a human class it would never transform. At each chapter boundary the game calls `toggle_laguz_form_if_allowed` for every unit (three loops, all with the revert request), and units with the trait are skipped there too. This is the engine half of Radiant Dawn's royal "Formshift": the **laguz-items** content pack names it Formshift, gives it an icon and puts it on Tibarn's and Naesala's beast classes, on Caineghis (as a lion) and on the Black Dragon class. <span class="confidence confidence--strong">engine</span>
+
+Items can raise the gauge too. The Laguz Stone's use handler (`IID_CHANGESTONE_UFX`) starts the transformation at once. The Game Code patch **Olivi Grass and Laguz Gem** registers two more handlers. Olivi Grass adds half the gauge in either form and transforms the unit when it fills. The Laguz Gem transforms the unit and sets its runtime `SID_FIXEDBEAST` bit, which the patch clears at the next chapter's start unless the unit's class or character has the skill ([The Game Code page](../modding/57-game-code.md)). <span class="confidence confidence--strong">static</span>
+
 ## Scripted transformation and persistence
 
 `UnitTransform(unit, transformed)` validates the requested state and, during visible event playback, schedules the paired-class change and transformation motion. In skip/immediate event mode it applies the same class change synchronously and refreshes the unit model/cache. `InstantUnitTransform` always uses the synchronous path. A request for the form already active is a no-op.
@@ -80,6 +84,16 @@ The difficulty-indexed `GameData` Laguz row has one executable caller: the auto-
 ## Why the human form can't attack
 
 The game creates a laguz's strike once, when the unit is deployed: it empties the first four slots and puts the class's **Innate weapon** (the linked beast class's when the human class has none) in the first one. Transforming swaps the class but not the item, so the strike stays in slot 1 in both forms. What stops the human form is the item checks: every strike carries the `fang` property, and an item with it, or of the `fang` weapon type, passes the equip, usability and attack checks only while the unit has `SID_LYCANTHROPE`, the transformed state. The battle forecast hides the strike's name for an untransformed laguz too. Game Code › Laguz transformation › **Laguz attack untransformed** makes those checks ask for any laguz (`SID_ANIMALIZE`) instead ([The Game Code page](../modding/57-game-code.md)). <span class="confidence confidence--strong">engine</span>
+
+A strike is an ordinary item, so a class gets a different one by changing its **Innate weapon**. A strike whose attack type is `wind`, `thunder`, `flame` or `rod` hits with Magic against Resistance, like the vanilla Flutter.
+
+A strike with range 2 needs a battle table to work in a battle scene. With none, like the Hawk Beak, the bird swoops from its range-2 starting spot and the blow lands on empty air. The battle result is right, and with animations off the map battle deals the damage. Flutter's `flutter` property avoids the problem by always fighting on the map.
+
+The fix is the Ragnell pattern: an `xwp/` table with `missile` 0 and a battle spell as `effectId`. The spell then appears on the target, and the blow lands on the spell's marker at any distance.
+
+Any table makes the scene load the model's set for its `kind`, and the bird models (`bih1`–`bih3`, `bic1`–`bic2`) only have `no`. A table on them goes to a black screen unless the model gets that set, for example `cr` copied from `no`, as the beast models already have.
+
+The **laguz-strikes** content pack adds eight strikes for classes to use. Its Gale and Thunder Talons are built this way: kind 10, missile 0, `EID_K_WIND2` / `EID_K_THUNDER2`, and `cr` sets for the five bird models. <span class="confidence confidence--confirmed">in game</span>
 
 A battle scene loads the attacker's model from the archive of the equipped weapon's type: `zu/<code>/<code>_<set>.pak` with the `<set>_` role lines of `zu/<code>.dbx` (`sw` swords, `no` unarmed, `cr` claws and other strikes). The beast models have a `cr` set that copies their `no` set. The human-form models only have `no`, with no attack clip, so a human laguz holding its strike stalls the battle scene on a black screen until the model gets a `cr` set with attack (`攻撃1`) and critical (`必殺1`) clips. A map battle (Animation option off) needs the map model's `atk1_N`, `atk2_N` and `crit_N` clips and their bits in the unit's `FE8Anim.bin` record. The **laguz-human-attack** content pack adds all of these with clips from Radiant Dawn's human-form laguz; with it, human-form laguz attack, counter and fight on the enemy phase in both battle modes, and a beorc still can't use a strike. <span class="confidence confidence--confirmed">in game</span>
 

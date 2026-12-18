@@ -28,7 +28,7 @@ from typing import Optional, Protocol
 
 from .rng import Fe9Rng
 from .rules_fe9 import ASTRA_STRIKES, CRIT_MULTIPLIER, SKILL_NAMES, UNMODELLED_PROCS, Fe9Rules, Forecast
-from .units import HP, Combatant
+from .units import HP, LCK, Combatant
 
 ATTACKER, DEFENDER = 0, 1
 
@@ -144,6 +144,10 @@ class _Fight:
         if self.over() or not self.rules.can_attack(self.units[side], self.distance):
             return
         other = 1 - side
+        starter = self.units[ATTACKER].weapon
+        if side == DEFENDER and starter and "nocounter" in starter.properties:
+            self.log.notes.append(f"{self.units[side].name} cannot strike back (nocounter)")
+            return
         if side == DEFENDER and self.proc(ATTACKER, "cancel"):
             self.log.notes.append(f"Cancel stops {self.units[side].name}'s counter")
             return
@@ -192,16 +196,27 @@ class _Fight:
             if damage >= target.hp > 1 and self.proc(other, "pray"):
                 s.procs.append("pray")
                 damage = target.hp - 1
+            props = unit.weapon.properties if unit.weapon else frozenset()
+            if "eclipse" in props:   # weapon.series: after every proc, half the target's current HP
+                s.procs.append("eclipse")
+                damage = target.hp // 2
+            if "sleephit" in props and not target.boss:
+                s.procs.append("sleep")
+            backfire = 0
+            if "devil" in props and self.decide(side, "devil", max(0, 31 - self.rules.stat(unit, LCK))):
+                s.procs.append("devil")
+                backfire, damage = min(damage, unit.hp), 0
             damage = min(damage, target.hp)
             s.damage = damage
             target.hp -= damage
+            unit.hp -= backfire
             sol = "sol" in forced or self.proc(side, "sol")
             if sol and "sol" not in s.procs:
                 s.procs.append("sol")
             if sol or (unit.weapon and "resire" in unit.weapon.properties):
                 s.heal = min(damage, unit.stats[HP] - unit.hp)
                 unit.hp += s.heal
-            s.kill = target.hp <= 0
+            s.kill = target.hp <= 0 or unit.hp <= 0
         counter = (s.hit and s.damage and not s.kill and not from_counter and not unit.blessed_armor
                    and self.rules.can_attack(target, self.distance) and self.proc(other, "counter"))
         self.number += 1

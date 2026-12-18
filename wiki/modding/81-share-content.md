@@ -58,7 +58,7 @@ changes, so a pack does not carry them. It carries **operations** instead:
 | `face.add`, `map_anim.add`, `job_line.set`, `support.pair`, `bond.add`, `shop.add_items` | Portrait table row, map model slot, battle model, supports, shop lists |
 | `battle_set.copy` | A battle model's weapon set copied as another (`zu/<code>/<code>_no.pak` to `<code>_cr.pak`, with a `cr_` twin of every `no_` role line). A battle loads the set of the equipped weapon's type (a strike: `cr`) and stalls on a black screen without it. The copy is made at install time from the project's own archive, so a re-skinned model stays re-skinned |
 | `clip.add`, `battle_role.add`, `map_anim.actions` | A new animation clip in a model's existing archive (`zu/<code>/<code>_no.pak`, `ymu/<folder>/pack.cmp`), role lines in its `zu/<code>.dbx`, map actions marked present in an `FE8Anim.bin` record; the archive's other clips and the user's own lines stay |
-| `game_code.item_rules`, `game_code.patch` | The item-rules hook (added by itself when a pack sets item rules), or one Game Code page patch by its id; removing the pack turns it off unless it was on before |
+| `game_code.item_rules`, `game_code.patch` | The item-rules hook (added by itself when a pack sets item rules), or one Game Code page patch by its id; removing the pack turns it off unless it was on before. When two installed packs list the same patch, removing the one that turned it on keeps it on; the other pack takes it over and turns it off when it goes |
 | whole files (`[[file]]`) | Files that belong to one thing only, such as an effect pack `yme/EID_FLUX.cmp`, added or replaced whole |
 | recipes | Files rebuilt from a disc the other modder owns (see below) |
 
@@ -94,6 +94,9 @@ its battle table and cameras. For a new item it picks the original item it share
    - **conflict**: the project has a thing of that name with other content;
    - **error**: the operation cannot apply (for example a `copy_of` record this project removed).
 3. Below the list, **Allocated** lines say which icon numbers the pack will use here.
+4. **Warning** lines do not block the install, but point at something that will go wrong in game. A class the
+   pack adds with no line in `zdbx/jobList.dbx` has no battle model: a unit of that class freezes the game on a
+   black screen in its first battle. Add a `job_line.set` operation for it (Path of Radiance).
 
 Nothing is written until you select **Install**.
 
@@ -138,6 +141,7 @@ owns, instead of carrying the disc's bytes:
 | `effect.merge` | Two effect packs as one (`delay` frames between them) |
 | `effect.recolor` | An effect with its texture's colours turned (`shift`) or tinted (`hue`) |
 | `icon.from_disc` | An icon cell copied from a disc's icon sheet, allocated like `icon.add` |
+| `file.from_disc` | A file copied as it is from a disc (`source`, e.g. `rd:xwp/bowgun/bowgun.cmp`) to `path`: a Radiant Dawn weapon model |
 
 A recipe reads `rd:<path>` or `por:<path>` from a disc in the vanilla store (**File → Vanilla discs**), or a path of
 the project itself (so one recipe can use another's output). When the disc is missing, the preview names the file
@@ -197,6 +201,7 @@ for Radiant Dawn packs yet: the preview refuses them by name.
 | A file you added is listed as original (`=`) | The project has no record of the disc's file list to compare with | Use an overlay project, or keep the extracted project's `sys/` folder |
 | *…needs a Radiant Dawn disc* | A recipe reads a disc that is not in the vanilla store | Add the disc in **File → Vanilla discs**, then preview again |
 | *names item IID_X, which neither the project nor the pack has* | The pack refers to something it does not carry | Export again with that record selected, or install the pack that has it first |
+| *Warning: Class JID_X has no battle model*, or the first battle stays black | The pack adds a class with no `zdbx/jobList.dbx` line; the game opens `zu/.dbx` | Add `{"kind": "job_line.set", "jid": "JID_X", "code": "fig1"}` (any battle model code), or export the class again: export adds its line |
 | A record stays after **Remove** | It was edited since, or records were added after it | Read the **kept** line; delete it in the editor if you want it gone |
 
 ## Limits and confidence

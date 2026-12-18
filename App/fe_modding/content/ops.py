@@ -619,8 +619,7 @@ class IconAdd(Op):
         previous = state.preferred.get(self.ref, {})
         number = previous.get("number") if previous.get("kind") == kind else None
         if number is not None:
-            shown = A.cell_picture(tpl_data, sheet, number)
-            if shown is not None and A.same_picture(shown, picture):
+            if A.shows_picture(tpl_data, sheet, number, picture):
                 self._allocate(state, kind, number)
                 return Outcome(SKIP, f"already there as icon {number}")
         found = A.find_picture(sheet, tpl_data, picture)
@@ -647,8 +646,7 @@ class IconAdd(Op):
     def still_ours(self, state: State, undo: dict[str, Any]) -> bool:
         from . import allocations as A
         data = state.read(A.ICON_TPL)
-        shown = None if data is None else A.cell_picture(data, self._sheet(), undo["number"])
-        return shown is not None and A.same_picture(shown, self.picture())
+        return data is not None and A.shows_picture(data, self._sheet(), undo["number"], self.picture())
 
     def revert(self, state: State, undo: dict[str, Any]) -> None:
         """Clear the cell (the sheet keeps any row the install added)."""

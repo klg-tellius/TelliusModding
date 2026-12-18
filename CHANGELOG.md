@@ -26,6 +26,36 @@ Version numbers come from `App/fe_modding/__init__.py`.
   (`map_anim.actions`), and copy a battle model's weapon set as another (`battle_set.copy`, e.g. `no` to the `cr`
   set a strike loads). For scripts, `animation_catalog.copy_clip_as_new` retargets a clip from another model
   (either game) under a new name, keeping the source's hit, swing and step events.
+- Game Code tab (Path of Radiance): **Olivi Grass and Laguz Gem** (with the Olivi Grass amount), **Damage from
+  Might alone (nostr)**, **Knife ranks** (kept in the sword rank byte, with knife weapon EXP; a knife user keeps its personal sword letter as its starting knife rank) and **Beorc strikes
+  with SID_EQUIPFANG**. Four content packs use them: laguz-items (Olivi Grass, Laguz Gem, a 3-use Laguz Stone,
+  Formshift on the royal laguz), rd-bowguns, rd-knives (Radiant Dawn's knives and daggers with their ranks) and
+  martial-arts (gauntlets, Brawler and Grappler on the human-form tiger without its tail). Packs can copy a file
+  from the installer's own disc (`file.from_disc`, e.g. a Radiant Dawn weapon model). `formats/gs_edit.py` drops a
+  model's triangles by the bones they follow. The battle simulator knows `nostr`.
+- Game Code tab (Path of Radiance): **Weapon effects from other Fire Emblem games**. Four new item properties:
+  `nocounter` (the enemy cannot strike back), `eclipse` (a hit deals half the target's HP), `sleephit` (a hit
+  puts the target to sleep, bosses excepted), `devil` (a (31 - Luck) % chance to hurt the wielder) and `anyone`
+  (any unit may equip the item). The series-weapons content pack uses them, with reavers on the retail `revatr`
+  property: Lancereaver, Axereaver, Swordreaver, Shadow Edge, Silent Bow, Eclipse, Sleep Sword, Devil Sword, and
+  the Devil Axe's curse and battle table. It also brings Radiant Dawn weapons with no character locks, with their
+  models, icons and spells read from the user's Radiant Dawn disc: Thani, Ellight, Valaura, Creiddylad, Cymbeline,
+  Arcfire, Arcthunder, Arcwind, the bronze weapons, poleaxes, longbows, Wyrmslayer, Wind Edge, Storm Sword,
+  Tempest Blade, Caladbolg, Florete, Ettard, Tarvos, Lughnasadh, Taksh, Aqqar, Beast Killer, and the Spectre and
+  Reaper Cards (anyone can throw them; they play on the map), plus the Falchion with its model from the Awakening
+  demo mod. The pack's own weapons have drawn icons. The battle simulator knows the five combat properties.
+- Laguz-strikes content pack (Path of Radiance): new laguz strikes for classes to use as their innate weapon:
+  Gale Talon and Thunder Talon (bird strikes that use Magic, range 1-2, with the wind or thunder spell in the
+  battle scene), Flame Claw, Venom Fang, Twin Claw (strikes
+  twice), Leech Fang (drains HP), Shadow Claw (no counter) and Sleep Fang.
+- Fixed: removing a content pack turned off a Game Code patch that another installed pack still listed (it had
+  found the patch already on). The patch now stays on until the last pack that lists it goes. Turning off a
+  patch with a long code block now reads the project's retail main.dol.
+- In-game checks: a stopped run's new files (models, effects) no longer survive in the work project as if they
+  were clean disc files.
+- Fixed: the battle simulator gave a weapon-triangle bonus against an unarmed unit.
+- Fixed: reinstalling a content pack whose icon has more colours than the icon sheet's palette reported a
+  conflict on the items using it; an icon is now matched as the sheet would draw it.
 - Radiant Dawn spell effects in Path of Radiance: `formats/effect_port.py` converts a Radiant
   Dawn effect pack (events, sounds, draw modes, particles, bone numbering);
   `formats/effect_merge.py` mixes two packs into one spell; `recolor_effect_pack` copies a
@@ -33,6 +63,15 @@ Version numbers come from `App/fe_modding/__init__.py`.
   froze the battle on a grey screen.
 - Fixed: replacing a CMPR texture image (texture import, icon cells) made its cut-out
   pixels opaque; the 1-bit alpha of battle-model textures (hair, lace, fringes) is now kept.
+- Game Code tab (Path of Radiance): **Summon a Phantom**. A unit with skill 71 uses a Summon item to call a
+  Phantom player unit next to it at its own level, once per turn; it is freed when it dies and at chapter end.
+  Six Summon items (axe, lance, bow, mage, tiger, hawk) each call their own Phantom; a promoted summoner calls
+  the promoted class. The tiger and hawk Phantoms are beast forms with Formshift and never change back.
+  The summoner content pack carries the Summoner and Archsummoner classes, the Phantoms (see-through,
+  glowing models), their weapons and the items.
+- Content packs: installing a pack that adds a class with no `zdbx/jobList.dbx` line now
+  shows a warning. Such a class has no battle model, and its first battle froze on a black
+  screen (the game opened `zu/.dbx`).
 
 ## v1.0.0.1
 

@@ -191,6 +191,48 @@ def cmplw(ra: int, rb: int) -> int:
     return _x_form(0, ra, rb, 32)
 
 
+def cmpw(ra: int, rb: int) -> int:
+    return _x_form(0, ra, rb, 0)
+
+
+def or_(ra: int, rs: int, rb: int) -> int:
+    return _x_form(rs, ra, rb, 444)
+
+
+def oris(ra: int, rs: int, imm: int) -> int:
+    return (25 << 26) | (rs << 21) | (ra << 16) | (imm & 0xFFFF)
+
+
+def rlwinm(ra: int, rs: int, sh: int, mb: int, me: int) -> int:
+    return (21 << 26) | (rs << 21) | (ra << 16) | (sh << 11) | (mb << 6) | (me << 1)
+
+
+def rlwimi(ra: int, rs: int, sh: int, mb: int, me: int) -> int:
+    """Insert rs rotated left by sh into ra under the mask mb..me."""
+    return (20 << 26) | (rs << 21) | (ra << 16) | (sh << 11) | (mb << 6) | (me << 1)
+
+
+def andis_(ra: int, rs: int, imm: int) -> int:
+    """andis. ra,rs,imm (sets cr0)."""
+    return _d_form(29, rs, ra, imm)
+
+
+def sth(rs: int, offset: int, ra: int) -> int:
+    return _d_form(44, rs, ra, offset)
+
+
+def subfic(rd: int, ra: int, imm: int) -> int:
+    """rd = imm - ra"""
+    return _d_form(8, rd, ra, imm)
+
+
+def neg(rd: int, ra: int) -> int:
+    return _x_form(rd, ra, 0, 104)
+
+
+BNELR = 0x4C820020     # return if cr0 is not "equal"
+
+
 def lbzx(rd: int, ra: int, rb: int) -> int:
     return _x_form(rd, ra, rb, 87)
 

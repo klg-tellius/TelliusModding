@@ -127,6 +127,23 @@ class WorkProject:
                 restored.append(rel)
         if restored:
             print(f"Restored {len(restored)} work files from the clean disc: {restored[:5]}", flush=True)
+        # files the clean disc lacks (a stopped run's new models and effects) would also pass as clean
+        extra = []
+        for folder, _dirs, files in os.walk(self.extracted):
+            for name in files:
+                path = Path(folder) / name
+                rel = path.relative_to(self.extracted).as_posix()
+                if not (self.base / rel).is_file() and not path.is_symlink():
+                    os.chmod(path, 0o666)
+                    path.unlink()
+                    extra.append(rel)
+        for folder, _dirs, _files in os.walk(self.extracted, topdown=False):
+            here = Path(folder)
+            if here != self.extracted and not any(here.iterdir()) and not (self.base / here.relative_to(
+                    self.extracted)).is_dir():
+                here.rmdir()
+        if extra:
+            print(f"Removed {len(extra)} work files the clean disc lacks: {extra[:5]}", flush=True)
 
     def _clean_project_folder(self) -> None:
         keep = {"project.json", "extracted"}

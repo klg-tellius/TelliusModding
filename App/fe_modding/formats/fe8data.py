@@ -445,6 +445,14 @@ ITEM_PROPERTY_TOKENS = {
     "eqC": "Requires SID_EQ_C (Laguz Band)",
     "eqD": "Requires SID_EQ_D (Knight Ward)",
     "eqrevA": "Blocked by SID_EQREV_A (Demi Band)",
+    "nostr": "Damage from Might alone, no Strength or Magic (needs the Game Code patch weapon.nostr; RD bowguns)",
+    "nocounter": "When the wielder attacks, the enemy cannot strike back (needs the Game Code patch weapon.series)",
+    "eclipse": "A hit deals half the target's current HP and never kills (needs weapon.series; FE6/FE7 Eclipse)",
+    "sleephit": "A hit puts the target to sleep, bosses excepted (needs weapon.series; Sleep Sword)",
+    "devil": "A hit has a (31 - Luck) % chance to hurt the wielder instead (needs weapon.series; Devil Axe)",
+    "anyone": "Any unit can equip it, whatever its weapon ranks (needs weapon.series; Radiant Dawn's cards)",
+    "bound": "Cannot be traded, sent to the convoy or discarded; any unit can wield it (needs the Game Code patch "
+             "item.bound; the Phantoms' weapons)",
 }
 #: Tokens vanilla items carry that the engine never matches (no effect).
 ITEM_IGNORED_PROPERTY_TOKENS = ("areaattack", "absolutehit")
@@ -1875,7 +1883,11 @@ def write_table(data: bytes, kind: str, rows: list[RawRecord]) -> bytes:
             raise ValueError(f"A {kind} record is {size} bytes, not {len(row.raw)}.")
         pointers += [len(block) + p for p in sorted(row.pointers)]
         block += row.raw
-    return replace_section(data, symbol, start + 4 + count * size, bytes(block), pointers, slack=8 * size)
+    # A moved table leaves its old copy behind as dead zeros, so give it room for many rows: with only
+    # 8 a pack adding dozens of items moved the item table again and again (FE8Data.bin tripled with
+    # every content pack, and the PAL game ran out of heap).
+    return replace_section(data, symbol, start + 4 + count * size, bytes(block), pointers,
+                           slack=max(8 * size, len(block) // 2 // size * size))
 
 
 #: The ID field (record-relative pointer, prefix) of each kind that has one.
