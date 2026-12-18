@@ -494,12 +494,12 @@ def _half(rd_dir: Path, old: str) -> Optional[str]:
     return None if plain or not counts else max(sorted(counts), key=lambda h: counts[h])
 
 
-def _rd_units(rd_dir: Path, old: str):
+def _rd_units(rd_dir: Path, old: str, half: Optional[str] = None):
     """The Radiant Dawn map's units by kind: (enemies [_Rd], player squares [(x, y)]). On a map two battles share,
-    one half's (:func:`_half`)."""
+    one half's: ``half``'s, else the one with the most enemies (:func:`_half`)."""
     enemies, squares = [], []
     F = dispo.FIELD
-    half = _half(rd_dir, old)
+    half = half or _half(rd_dir, old)
     for rank in ("c", "n", "h"):
         path = rd_dir / f"dispos_{rank}.bin"
         if not path.exists():
@@ -961,6 +961,10 @@ def place_wave(units: list, sites: list[_Site], ground: Ground, away: list[tuple
     Radiant Dawn's do; the game moves a unit whose square is taken to the nearest free one)."""
     F = dispo.FIELD
     out = []
+    if getattr(ground, "reach", None) is not None:
+        # (sites the army cannot get to, as the other half's of a map two battles share, are left: squares nearest
+        # the others, or the map's middle, that it can)
+        sites = [s for s in sites if ground.joins(None, s.x2, s.y2)]
     for k, u in enumerate(units):
         u = list(u)
         ring = sites[k % len(sites):] + sites[:k % len(sites)] if sites else []

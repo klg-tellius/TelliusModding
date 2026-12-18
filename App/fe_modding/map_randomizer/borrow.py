@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import re
 import sys
+from typing import Optional
 from pathlib import Path
 
 from fe_modding.formats import dispo, map_file
@@ -44,11 +45,12 @@ from fe_modding.map_randomizer.goals import COMPLETE, GOAL_BITS
 #: border): small (up to 300), medium (up to 470), large (up to 620), huge, and tiny (the Prologue, the Black
 #: Knight's duel and Radiant Dawn's smallest maps). bmap0103 plays as a small map (its border is set wide), and so
 #: does bmap0105 (Radiant Dawn's chapter 1-4, a chapter's map, not a prologue's). Radiant Dawn's biggest map,
-#: bmap0107 (chapter 1-6: 1591 squares inside its border, 693 of them walkable), plays in the huge pool. Chapter
+#: bmap0107 (chapter 1-6), holds two battles that do not meet (SPLIT_MAPS): its top half (514 walkable squares)
+#: plays in the huge pool, its bottom half (200) in the small one. Chapter
 #: 17's parts hand over to each other and stay out. The tiny pool is last, so the others keep their numbers.
 POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("C02", "C03", "C04", "C05", "C06"),
-     ("bmap0102", "bmap0103", "bmap0104", "bmap0105", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",
+     ("bmap0102", "bmap0103", "bmap0104", "bmap0105", "bmap0106", "bmap0107a", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",
       "bmap0407d")),
     (("C07", "C08", "C11", "C14", "C21", "C23", "C24"),
      ("bmap0108", "bmap0111", "bmap0203", "bmap0205", "bmap0301", "bmap0307", "bmap0310", "bmap0312", "bmap0401",
@@ -57,10 +59,19 @@ POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
      ("bmap0109", "bmap0204", "bmap0304", "bmap0305", "bmap0306", "bmap0311", "bmap0313", "bmap0314", "bmap0402",
       "bmap0403", "bmap0404")),
     (("C19", "C22", "C25", "C27", "C28", "C30", "C31"),
-     ("bmap0107", "bmap0303", "bmap0308", "bmap0309", "bmap0315", "bmap0406")),
+     ("bmap0107b", "bmap0303", "bmap0308", "bmap0309", "bmap0315", "bmap0406")),
     (("C01", "C29"),
      ("bmap0101", "bmap0110")),
 )
+#: Radiant Dawn maps two battles share, each half a map of its own: entry -> (the disc's map, the half's letter)
+SPLIT_MAPS: dict[str, tuple[str, str]] = {"bmap0107a": ("bmap0107", "a"), "bmap0107b": ("bmap0107", "b")}
+
+
+def disc_map_of(rd_map: str) -> tuple[str, Optional[str]]:
+    """A pool entry's Radiant Dawn map on the disc and the half of it that plays (None: the whole map)."""
+    return SPLIT_MAPS.get(rd_map, (rd_map, None))
+
+
 #: The tiny pool: its maps need no enemy square and one player square (its slots bring few units; the Prologue's
 #: enemies come by its turns)
 TINY = 4
@@ -265,8 +276,8 @@ def defend_rows(por_files: Path, rd_files: Path | None) -> list[str]:
     for _scripts, rd_list in POOLS if rd_files is not None else ():
         for rd_map in rd_list:
             try:
-                cmp_ = rd_maps.convert_map((rd_files / "zmap" / rd_map / "map.cmp").read_bytes(), rd_map,
-                                           rd_maps.rd_name(rd_map))
+                cmp_ = rd_maps.convert_map((rd_files / "zmap" / disc_map_of(rd_map)[0] / "map.cmp").read_bytes(),
+                                           disc_map_of(rd_map)[0], rd_maps.rd_name(rd_map))
             except Exception:  # noqa: BLE001 - (as build_all: a map that does not convert stays out)
                 continue
             rows[rd_maps.rd_name(rd_map)] = defend_turns(rd_maps._map_bin(cmp_))
@@ -295,22 +306,23 @@ def build_all(por_files: Path, rd_files: Path | None, out_dir: Path) -> tuple[li
             maps.append((por_name(battle_map), s, battle_map, enemies, squares, waves,
                          {r: (r,) for r in rd_maps.RANKS}, map_cmp, setup, extra))
         for rd_map in rd_list if rd_files is not None else ():
-            rd_dir = rd_files / "zmap" / rd_map
+            disc_map, half = disc_map_of(rd_map)
+            rd_dir = rd_files / "zmap" / disc_map
             try:
-                map_cmp = rd_maps.convert_map((rd_dir / "map.cmp").read_bytes(), rd_map, rd_maps.rd_name(rd_map))
-                enemies, squares = rd_maps._rd_units(rd_dir, rd_map)
+                map_cmp = rd_maps.convert_map((rd_dir / "map.cmp").read_bytes(), disc_map, rd_maps.rd_name(rd_map))
+                enemies, squares = rd_maps._rd_units(rd_dir, disc_map, half)
             except Exception as e:  # noqa: BLE001 - a map that does not convert stays out
                 print(f"# {rd_map}: {e}", file=sys.stderr)
                 continue
-            rd_script = rd_files / "Scripts" / f"C{rd_map[4:]}.cmb"
+            rd_script = rd_files / "Scripts" / f"C{disc_map[4:]}.cmb"
             rd_source = ""
             if rd_script.exists():
                 from fe_modding.formats.cmb import decompile, read_cmb
                 rd_source = decompile(read_cmb(rd_script.read_bytes()), rd_script.name)[0]
-            waves = rd_maps.reinforcements(rd_source, rd_map, {e.group for e in enemies})
+            waves = rd_maps.reinforcements(rd_source, disc_map, {e.group for e in enemies})
             # (its doors and breakable walls: Path of Radiance doors)
             _flags, doors = rd_maps.door_script(rd_maps._map_bin((rd_dir / "map.cmp").read_bytes()))
-            maps.append((rd_maps.rd_name(rd_map), None, rd_map, enemies, squares, waves, rd_maps.RD_SOURCES, map_cmp,
+            maps.append((rd_maps.rd_name(rd_map), None, disc_map, enemies, squares, waves, rd_maps.RD_SOURCES, map_cmp,
                          [], doors))
         for name, own, battle_map, enemies, squares, waves, ranks, map_cmp, setup, extra in maps:
             slots = {s: a for s, a in armies.items() if s != own and s not in OWN_MAP}

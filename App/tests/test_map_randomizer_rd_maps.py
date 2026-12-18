@@ -149,6 +149,12 @@ class DiscTest(unittest.TestCase):
         enemies, squares = R._rd_units(d, "bmap0107")
         self.assertEqual(len([e for e in enemies if e.group == "first" and e.rank == "n"]), 21)
         self.assertTrue(all(y <= 22 for _x, y in squares))
+        # each half a map of its own (borrow.SPLIT_MAPS): the bottom half's battle
+        from fe_modding.map_randomizer import borrow
+        self.assertEqual(borrow.disc_map_of("bmap0107a"), ("bmap0107", "a"))
+        enemies, squares = R._rd_units(d, "bmap0107", "a")
+        self.assertEqual(len([e for e in enemies if e.group == "first" and e.rank == "n"]), 13)
+        self.assertTrue(all(y >= 26 for _x, y in squares))
 
     def test_doors_and_walls(self):
         from fe_modding.formats import map_file
