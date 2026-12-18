@@ -42,12 +42,13 @@ from fe_modding.map_randomizer.goals import COMPLETE, GOAL_BITS
 
 #: Path of Radiance story chapters and Radiant Dawn battle maps by playable size (the squares inside the map's
 #: border): small (up to 300), medium (up to 470), large (up to 620), huge, and tiny (the Prologue, the Black
-#: Knight's duel and Radiant Dawn's smallest maps; 1-3 plays as a small map, its border set wide). Chapter 17's
-#: parts hand over to each other and stay out, and so does Radiant Dawn's biggest map (1-6, 1591 squares). The tiny
-#: pool is last, so the others keep their numbers.
+#: Knight's duel and Radiant Dawn's smallest maps). bmap0103 plays as a small map (its border is set wide), and so
+#: does bmap0105 (Radiant Dawn's chapter 1-4, a chapter's map, not a prologue's). Radiant Dawn's biggest map,
+#: bmap0107 (chapter 1-6: 1591 squares inside its border, 693 of them walkable), plays in the huge pool. Chapter
+#: 17's parts hand over to each other and stay out. The tiny pool is last, so the others keep their numbers.
 POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("C02", "C03", "C04", "C05", "C06"),
-     ("bmap0102", "bmap0103", "bmap0104", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",
+     ("bmap0102", "bmap0103", "bmap0104", "bmap0105", "bmap0106", "bmap0201", "bmap0202", "bmap0302", "bmap0407a",
       "bmap0407d")),
     (("C07", "C08", "C11", "C14", "C21", "C23", "C24"),
      ("bmap0108", "bmap0111", "bmap0203", "bmap0205", "bmap0301", "bmap0307", "bmap0310", "bmap0312", "bmap0401",
@@ -56,9 +57,9 @@ POOLS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
      ("bmap0109", "bmap0204", "bmap0304", "bmap0305", "bmap0306", "bmap0311", "bmap0313", "bmap0314", "bmap0402",
       "bmap0403", "bmap0404")),
     (("C19", "C22", "C25", "C27", "C28", "C30", "C31"),
-     ("bmap0303", "bmap0308", "bmap0309", "bmap0315", "bmap0406")),
+     ("bmap0107", "bmap0303", "bmap0308", "bmap0309", "bmap0315", "bmap0406")),
     (("C01", "C29"),
-     ("bmap0101", "bmap0105", "bmap0110")),
+     ("bmap0101", "bmap0110")),
 )
 #: The tiny pool: its maps need no enemy square and one player square (its slots bring few units; the Prologue's
 #: enemies come by its turns)

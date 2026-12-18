@@ -475,10 +475,31 @@ class _Rd:
     strength: int  # rd tier * 20 + level, to order units
 
 
+def _half(rd_dir: Path, old: str) -> Optional[str]:
+    """A map two battles share (bmap0107: chapter 1-6's two halves, groups ``a_teki``, ``b_mikata``...): the letter
+    of the half with the most starting enemies, which is the one brought over; None for a map of one battle."""
+    path = rd_dir / "dispos_n.bin"
+    if not path.exists():
+        return None
+    counts: dict[str, int] = {}
+    plain = False
+    for s in dispo.parse_dispo(path.read_bytes()).sections:
+        if s.is_link:
+            continue
+        m = re.fullmatch(rf"{old}_(?:([a-z])_)?teki_n", s.name)
+        if m and m.group(1):
+            counts[m.group(1)] = counts.get(m.group(1), 0) + len(s.units)
+        elif m:
+            plain = True
+    return None if plain or not counts else max(sorted(counts), key=lambda h: counts[h])
+
+
 def _rd_units(rd_dir: Path, old: str):
-    """The Radiant Dawn map's units by kind: (enemies [_Rd], player squares [(x, y)])."""
+    """The Radiant Dawn map's units by kind: (enemies [_Rd], player squares [(x, y)]). On a map two battles share,
+    one half's (:func:`_half`)."""
     enemies, squares = [], []
     F = dispo.FIELD
+    half = _half(rd_dir, old)
     for rank in ("c", "n", "h"):
         path = rd_dir / f"dispos_{rank}.bin"
         if not path.exists():
@@ -491,6 +512,12 @@ def _rd_units(rd_dir: Path, old: str):
             if not m:
                 continue
             kind = m.group(1)
+            if half is not None:
+                other = re.match(r"([a-z])_(teki|mikata)", kind)
+                if other and other.group(1) != half:
+                    continue
+                if other:
+                    kind = kind[2:]
             if kind.startswith("mikata"):
                 # (where they end up: Radiant Dawn walks some in from past the map's edge)
                 if rank in ("c", "n"):

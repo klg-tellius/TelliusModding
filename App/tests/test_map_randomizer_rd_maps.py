@@ -141,6 +141,15 @@ class DiscTest(unittest.TestCase):
     por = Path(os.environ.get("FE9_EXTRACTED_FILES", "."))
     rd = Path(os.environ.get("FE10_EXTRACTED_FILES", "."))
 
+    def test_map_two_battles_share_brings_one_half(self):
+        # Radiant Dawn's chapter 1-6: groups a_teki / b_teki on one map; the half with more enemies comes over
+        d = self.rd / "zmap" / "bmap0107"
+        self.assertEqual(R._half(d, "bmap0107"), "b")
+        self.assertIsNone(R._half(self.rd / "zmap" / "bmap0302", "bmap0302"))
+        enemies, squares = R._rd_units(d, "bmap0107")
+        self.assertEqual(len([e for e in enemies if e.group == "first" and e.rank == "n"]), 21)
+        self.assertTrue(all(y <= 22 for _x, y in squares))
+
     def test_doors_and_walls(self):
         from fe_modding.formats import map_file
         from fe_modding.formats.cmb import compile_source
